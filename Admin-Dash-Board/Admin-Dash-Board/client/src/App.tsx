@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import ChatPage from "@/pages/chat";
+import DatasetPreview from "@/pages/dataset-preview";
 import DashboardPage from "@/pages/dashboard";
 import UploadPage from "@/pages/upload";
 import LoginPage from "@/pages/login";
@@ -15,6 +16,7 @@ function Router() {
     <Switch>
       <Route path="/" component={LandingPage} />
       <Route path="/chat" component={ChatPage} />
+      <Route path="/dataset-preview" component={DatasetPreview} />
       <Route path="/login" component={LoginPage} />
       <Route path="/dashboard" component={DashboardPage} />
       <Route path="/dashboard/analytics" component={DashboardPage} />

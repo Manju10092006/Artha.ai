@@ -2511,6 +2511,7 @@ Use ONLY real numbers from the data above. Be specific. Be concise. Sound execut
 
           <div className="px-4 pb-4">
             <div className="max-w-3xl mx-auto">
+              <a href="/dataset-preview" className="mb-2 inline-block text-xs text-muted-foreground underline underline-offset-4">Preview active dataset</a>
               <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm">
                 <div className="flex items-center gap-2 px-4 py-3">
                   <input
