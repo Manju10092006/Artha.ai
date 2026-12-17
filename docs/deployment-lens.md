@@ -1,3 +1,5 @@
+> Historical Dot checkpoint. See [current operations](operations.md) and [release procedure](release.md) before running or deploying Artha.
+
 # Artha Lens deployment wiring
 * Vercel: project root `Admin-Dash-Board/Admin-Dash-Board`; Vite output is `dist/public`. The SPA rewrite enables direct navigation to frontend routes. Set the public, build-time `VITE_ARTHA_API_URL` to the verified HTTPS API origin and rebuild. It is not a place for secrets; local development defaults to localhost.
 * Render candidate: repository root, install `requirements.txt`, start `uvicorn backend.api:app --host 0.0.0.0 --port "$PORT"`. Validate `/health` and real API responses from Vercel with a synthetic dataset before any public release.

@@ -119,7 +119,11 @@ function Shell({
         </button>
         {source && (
           <span className="tag">
-            {source.id === "sample" ? "Sample" : "Private"}
+            {source.id === "sample"
+              ? "Sample"
+              : source.synthetic
+                ? "Synthetic"
+                : "Private"}
           </span>
         )}
         <div className="spacer" />

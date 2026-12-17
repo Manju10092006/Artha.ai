@@ -174,3 +174,37 @@ test("Local identity, saved analysis, schema revisions, dataset isolation and si
   await p.locator(".dataset").click();
   await expect(p.locator("dialog")).not.toContainText("stock.csv");
 });
+test("Switch public examples and rerun an in-memory bookmark", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await expect(p.locator("h1")).toBeVisible();
+  if ((await btn(p, "Import CSV").count()) > 0) {
+    await expect(btn(p, "Sign in")).toBeVisible();
+    return;
+  }
+  await expect(p.locator("h1")).toHaveText("Total Revenue by month");
+  await p.locator(".dataset").click();
+  await p
+    .locator("dialog .entry")
+    .filter({ hasText: "Student performance" })
+    .click();
+  await expect(p.locator("h1")).toHaveText("Average Score by Subject");
+  await expect(p.locator("body")).not.toContainText("Revenue");
+  await btn(p, "Save analysis").click();
+  await p
+    .locator("dialog")
+    .getByRole("button", { name: "Save analysis" })
+    .click();
+  await p.locator("dialog .entry").click();
+  await expect(p.locator(".bar")).toHaveCount(4);
+  await p.locator(".dataset").click();
+  await p
+    .locator("dialog .entry")
+    .filter({ hasText: "Warehouse inventory" })
+    .click();
+  await expect(p.locator("h1")).toContainText("Units");
+  await expect(p.locator("body")).not.toContainText("Subject");
+  await btn(p, "Saved").click();
+  await expect(p.locator("dialog")).toContainText("No saved analyses");
+});

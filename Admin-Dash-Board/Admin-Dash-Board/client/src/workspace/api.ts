@@ -4,7 +4,12 @@ export type Session = {
   enabled: boolean;
   recovery?: string;
 };
-export type Source = { id: string; name: string; rows: number };
+export type Source = {
+  synthetic?: boolean;
+  id: string;
+  name: string;
+  rows: number;
+};
 export type Column = {
   name: string;
   role: "category" | "measure" | "date" | "identifier" | "text";
@@ -53,6 +58,7 @@ export type Analysis = {
   title: string;
   answer: string;
   calculation: string;
+  partial?: { grain: string; last: string } | null;
   matched: number;
   used: number;
   chart: "number" | "line" | "bar";
@@ -133,6 +139,7 @@ export function useRead<T>(url: string) {
   useEffect(() => {
     const c = new AbortController();
     set(undefined);
+    if (!url) return;
     api<T>(url, undefined, c.signal)
       .then((value) => {
         if (!c.signal.aborted) set({ url, value });

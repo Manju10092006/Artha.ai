@@ -203,7 +203,8 @@ def execute(fields, plan, size):
         col = fields[rule["column"]]
         values, predicate = _predicate(col, rule)
         indices = [i for i in indices if predicate(values[i])]
-        calc += f" · {col.name} {rule['op']} {rule['value']}".rstrip()
+        comparison = {"eq": "=", "gt": ">", "lt": "<", "contains": "contains", "missing": "is blank"}
+        calc += f" · {col.name} {comparison[rule['op']]} {rule['value']}".rstrip()
     matched, ungrouped, used = len(indices), 0, 0
     if not matched:
         raise ValueError("No rows match these filters. Try another value.")
@@ -275,12 +276,14 @@ def execute(fields, plan, size):
     answer = _summarize(visible, title, unit, group)
     if op == "outliers" and not group:
         answer = f"{visible[0][1]:,} of {used:,} measurements fall outside the IQR fences."
+    coverage = None
     if is_time and grain in {"month", "year"} and any(k == last_date[:width] for k, _ in visible):
         from calendar import monthrange
         end = date.fromisoformat(last_date)
         incomplete = end.day < monthrange(end.year, end.month)[1] or (grain == "year" and end.month < 12)
         if incomplete:
+            coverage = dict(grain=grain, last=last_date)
             notes.insert(0, f"Partial {grain} · {last_date[:width]} ends on {last_date}. "
                          "Use caution when comparing it with full periods.")
     return dict(title=title, answer=answer, calculation=calc,
-                plan=plan, points=points, matched=matched, used=used, chart=chart, notes=notes)
+                plan=plan, points=points, matched=matched, used=used, chart=chart, notes=notes, partial=coverage)

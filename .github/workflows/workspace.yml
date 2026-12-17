@@ -54,4 +54,3 @@ jobs:
           python tools/stage_public.py "$RUNNER_TEMP/sample"
           cd "$RUNNER_TEMP/sample"
           python -c "from backend.analysis import sample; assert sample().profile()['rows'] == 55555"
-

@@ -316,7 +316,7 @@ export function Schema({
           {field.mean != null && (
             <p>Arithmetic mean · {num(field.mean, field.unit)}</p>
           )}
-          {id !== "sample" && (
+          {/^[a-f0-9]{32}$/.test(id) && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();

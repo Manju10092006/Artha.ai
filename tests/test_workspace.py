@@ -64,6 +64,20 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(c.post("/api/register", json={**ALICE, "owner": "admin"}).status_code, 422)
             self.assertEqual(c.post("/query", json=ASK).status_code, 403)
 
+    def test_public_examples_are_scoped_and_read_only(self):
+        with patch.dict(os.environ, ARTHA_DATASET_MODE=""), browser() as c:
+            self.assertEqual([s["id"] for s in c.get(ROOT).json()], ["sample", "school", "stock"])
+            for key, question, expected in [
+                ("stock", "Total Units", sum((i*17+9)%87 for i in range(48))),
+                ("school", "Count rows where Score is missing", 1)
+            ]:
+                url = ROOT + "/" + key
+                result = c.post(url + "/analyze", json={"question": question}).json()
+                self.assertEqual(result["points"][0]["value"], expected)
+                self.assertEqual(c.delete(url).status_code, 403)
+                self.assertEqual(c.get(url + "/saved").status_code, 403)
+                self.assertEqual(c.post(url + "/analyze", json={"question": "total revenue"}).status_code, 422)
+
     def test_expiry_revocation_recovery_and_rate_limit(self):
         with browser() as c:
             code = self.sign_in(c)

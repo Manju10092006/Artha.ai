@@ -26,6 +26,7 @@ import {
 import {
   Source,
   Session,
+  Saved,
   Analysis,
   Profile,
   api,
@@ -53,7 +54,7 @@ type Props = {
   open: (b: boolean) => void;
   library: () => void;
 };
-type Entry = { q: string; a: Analysis };
+type Entry = { id: number; q: string; a: Analysis };
 const tabs = {
   Ledger: ChartNoAxesCombined,
   Data: Table2,
@@ -86,6 +87,8 @@ export function Workspace({
   const [missing, blank] = useState(""),
     [turns, log] = useState<Turn[]>([]),
     [ledger, record] = useState<Entry[]>([]);
+  const [temporary, setTemporary] = useState<Saved[]>([]);
+  const sequence = useRef(0);
   const [index, select] = useState(0),
     [report, curate] = useState<Entry[]>([]);
   const [busy, wait] = useState(false),
@@ -110,7 +113,11 @@ export function Workspace({
     if (compact) toggle(false);
   };
   function add(result: Analysis, q = "") {
-    const item = { a: result, q: q || title(result, profile.columns) };
+    const item = {
+      id: ++sequence.current,
+      a: result,
+      q: q || title(result, profile.columns),
+    };
     record((prev) => [item, ...prev.slice(0, 49)]);
     reveal(0);
   }
@@ -127,7 +134,13 @@ export function Workspace({
     )
       .then((result) => {
         if (!controller.signal.aborted) {
-          record([{ q: title(result, profile.columns), a: result }]);
+          record([
+            {
+              id: ++sequence.current,
+              q: title(result, profile.columns),
+              a: result,
+            },
+          ]);
           select(0);
         }
       })
@@ -178,7 +191,8 @@ export function Workspace({
       if (!c.signal.aborted) wait(false);
     }
   }
-  const bookmarks = () => (session.user ? show("saved") : signIn());
+  const bookmarks = () =>
+    session.user || !session.enabled ? show("saved") : signIn();
   const actions: [string, () => void][] = [
     ["Switch dataset", library],
     ...Object.keys(tabs).map((t): [string, () => void] => [
@@ -245,7 +259,9 @@ export function Workspace({
               title="Save analysis"
               aria-label="Save analysis"
               disabled={!a || busy}
-              onClick={() => (session.user ? show("save") : signIn())}
+              onClick={() =>
+                session.user || !session.enabled ? show("save") : signIn()
+              }
             >
               <Bookmark />
               <span>Save</span>
@@ -279,7 +295,7 @@ export function Workspace({
               </button>
             </>
           ) : (
-            <article key={ledger.length + "-" + index}>
+            <article key={entry.id}>
               <h1>{title(a, profile.columns)}</h1>
               {entry.q !== title(a, profile.columns) && (
                 <p className="original">{entry.q}</p>
@@ -301,8 +317,10 @@ export function Workspace({
                 </button>
                 <code>{a.calculation}</code>
               </div>
-              {a.notes[0]?.startsWith("Partial ") && (
-                <div className="coverage">{a.notes[0].split(". ")[0]}</div>
+              {a.partial && (
+                <div className="coverage">
+                  Partial {a.partial.grain} · Data through {a.partial.last}
+                </div>
               )}
               <Chart a={a} unit={unitFor(a, profile)} />
               <Evidence {...{ a, source }} />
@@ -383,6 +401,11 @@ export function Workspace({
       {(dialog === "save" || dialog === "saved") && (
         <Bookmarks
           {...{ source, close }}
+          temporary={
+            session.enabled
+              ? undefined
+              : { items: temporary, update: setTemporary }
+          }
           save={dialog === "save" ? a : undefined}
           done={(result) => add(result)}
         />
@@ -484,7 +507,7 @@ function Evidence({ source, a }: { a: Analysis; source: Source }) {
       </h2>
       <p>{a.answer}</p>
       {a.notes
-        .filter((n) => !n.startsWith("Partial "))
+        .filter((_, i) => !a.partial || i > 0)
         .map((n) => (
           <small key={n}>{n}</small>
         ))}
@@ -494,7 +517,9 @@ function Evidence({ source, a }: { a: Analysis; source: Source }) {
           {source.name} ·{" "}
           {source.id === "sample"
             ? "Public sample · 55,555 CSV records, malformed trailer excluded"
-            : source.id.slice(0, 8)}
+            : source.synthetic
+              ? "Synthetic example"
+              : source.id.slice(0, 8)}
         </p>
         <code>{a.calculation}</code>
         <p>
@@ -560,8 +585,8 @@ function Report({
           Select an analysis from the ledger
         </button>
       ) : (
-        report.map(({ a, q }, i) => (
-          <article key={i}>
+        report.map(({ id, a, q }, i) => (
+          <article key={id}>
             <div className="row">
               <h2>
                 {i + 1}. {q}
@@ -589,7 +614,7 @@ function Report({
               </button>
             </div>
             <p>{a.calculation}</p>
-            {a.notes[0]?.startsWith("Partial ") && <p>{a.notes[0]}</p>}
+            {a.partial && <p>{a.notes[0]}</p>}
             <Chart a={a} unit={unitFor(a, profile)} />
             <Evidence {...{ a, source }} />
             <table>

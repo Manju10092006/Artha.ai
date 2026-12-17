@@ -1,4 +1,4 @@
-"""Artha workspace. The bundled public example is the only hosted dataset."""
+"""Artha workspace. Hosted data is limited to the bundled public examples."""
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartParser
 
-from backend import analysis, recovery
+from backend import analysis, recovery, examples
 from backend.owner_dataset_store import MAX_DATASET_BYTES, DatasetLimitExceeded
 from backend.vault import InvalidCredentials, SESSION_SECONDS, Vault
 
@@ -97,6 +97,7 @@ async def lifespan(app):
         if os.getenv("RENDER") or os.getenv("VERCEL"):
             raise RuntimeError("Local accounts are not available on hosted services.")
         state.vault = Vault(Path(os.environ["ARTHA_DATABASE"]), Path(os.environ["ARTHA_KEY_FILE"]))
+    state.examples = examples.examples() if state.vault is None else {}
     state.sample = analysis.sample()
     state.public = dict(id="sample", name="Marketing campaigns", rows=state.sample.profile()["rows"])
     worker = None
@@ -316,7 +317,9 @@ def logout(request: Request, response: Response, auth: User):
 @app.get("/api/datasets")
 def datasets(request: Request, auth: User):
     private = auth.vault.listing(auth.owner) if auth.owner else []
-    return [request.app.state.public, *private]
+    demos = [dict(id=key, name=label, rows=data.profile()["rows"], synthetic=True)
+             for key, (label, data) in request.app.state.examples.items()]
+    return [request.app.state.public, *demos, *private]
 
 
 def store(cache, auth, name, raw, roles=None):
@@ -382,6 +385,8 @@ def dataset(request: Request, auth: User, key: str):
     state = request.app.state
     if key == "sample":
         return state.sample
+    if key in state.examples:
+        return state.examples[key][1]
     return state.cache.get(auth.vault, auth.require(), key)
 
 

@@ -1,3 +1,5 @@
+> Historical Dot checkpoint. See [current operations](operations.md) and [release procedure](release.md) before running or deploying Artha.
+
 # Dataset persistence foundation
 
 The new SQLite adapter is **not wired to any endpoint**, does not replace the

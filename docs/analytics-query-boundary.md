@@ -1,3 +1,5 @@
+> Historical Dot checkpoint. See [current operations](operations.md) and [release procedure](release.md) before running or deploying Artha.
+
 # FastAPI analytics query boundary
 
 The Artha Lens client calls `POST /query` on port 8000. Both the generated-SQL and local fallback handlers now use the same read-only SQLite connection. The SQLite authorizer allows reads only against the marketing table and permits a short list of analytics functions. Results are limited to the first 100 rows and to a one MiB cell-data budget. An instruction and time budget can interrupt expensive SQLite execution. The fallback escapes identifiers taken from the uploaded schema, and a failed fallback returns a generic 503.

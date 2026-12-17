@@ -1,6 +1,6 @@
 # Running and recovering Artha
 
-The active service is `backend.api:app`. This guide covers the workspace implementation and supersedes the older Lens deployment and owner store prototype notes for these routes. Keep **hosted private data disabled**. With no mode configured, the API exposes the bundled public example and cannot open a private vault. Legacy HTTP endpoints are blocked even in local mode. The historical SQL response tests use `tests/legacy_fixture.py` in isolation.
+The active service is `backend.api:app`. This guide covers the workspace implementation and supersedes the older Lens deployment and owner store prototype notes for these routes. Keep **hosted private data disabled**. With no mode configured, the API exposes the bundled public examples and cannot open a private vault. Legacy HTTP endpoints are blocked even in local mode. The historical SQL response tests use `tests/legacy_fixture.py` in isolation.
 
 ## Start and verify
 

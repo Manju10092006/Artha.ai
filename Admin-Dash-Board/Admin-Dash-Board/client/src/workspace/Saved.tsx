@@ -5,17 +5,24 @@ import { Dialog } from "./Dialog";
 import { Status } from "./Inspect";
 export function Bookmarks({
   source,
+  temporary,
   save,
   close,
   done,
 }: {
   source: Source;
+  temporary?: { items: Saved[]; update: (v: Saved[]) => void };
   save?: Analysis;
   close: () => void;
   done: (a: Analysis) => void;
 }) {
   const url = path(source.id) + "/saved";
-  const { value, retry, error } = useRead<Saved[]>(url);
+  const {
+    value: stored,
+    retry,
+    error,
+  } = useRead<Saved[]>(temporary ? "" : url);
+  const value = temporary?.items ?? stored;
   const [pending, busy] = useState(false),
     [message, fail] = useState(""),
     [saved, success] = useState(false);
@@ -36,14 +43,28 @@ export function Bookmarks({
       heading={save && !saved ? "Save analysis" : "Saved analyses"}
       close={close}
     >
-      <p>{source.name} · Saved calculations run again when opened.</p>
+      <p>
+        {source.name} ·{" "}
+        {temporary
+          ? "Sample bookmarks stay in memory until this page reloads. Export a copy to keep it."
+          : "Saved calculations run again when opened."}
+      </p>
       {save && !saved ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const name = new FormData(e.currentTarget).get("title");
             run(async () => {
-              await api(url, { title: name, plan: save.plan });
+              if (temporary) {
+                const title = String(name || "").trim();
+                if (!title) throw Error("Enter a name.");
+                if (temporary.items.length >= 64)
+                  throw Error("Remove a bookmark before saving another.");
+                temporary.update([
+                  { id: crypto.randomUUID(), title, plan: save.plan },
+                  ...temporary.items,
+                ]);
+              } else await api(url, { title: name, plan: save.plan });
               success(true);
               retry();
             });
@@ -91,7 +112,17 @@ export function Bookmarks({
                 aria-label={"Remove " + s.title}
                 onClick={() =>
                   run(async () => {
-                    await api(url + "/" + s.id, undefined, undefined, "DELETE");
+                    if (temporary)
+                      temporary.update(
+                        temporary.items.filter((item) => item.id !== s.id),
+                      );
+                    else
+                      await api(
+                        url + "/" + s.id,
+                        undefined,
+                        undefined,
+                        "DELETE",
+                      );
                     retry();
                   })
                 }

@@ -94,8 +94,8 @@ export function Account({
     >
       {!session.enabled ? (
         <p>
-          Private storage is disabled on this server. Explore the public sample
-          or run the local workspace to import and save data.
+          Private storage is disabled on this server. Explore public and
+          synthetic samples or run the local workspace to import and save data.
         </p>
       ) : newSession ? (
         <>
@@ -297,12 +297,14 @@ export function Library({
                         {num(s.rows)} rows ·{" "}
                         {s.id === "sample"
                           ? "Public sample"
-                          : "Private · " + s.id.slice(0, 6)}
+                          : s.synthetic
+                            ? "Synthetic sample"
+                            : "Private · " + s.id.slice(0, 6)}
                       </small>
                     </span>
                     {selected === s.id && <Check />}
                   </button>
-                  {s.id !== "sample" && (
+                  {!s.synthetic && s.id !== "sample" && (
                     <button
                       disabled={pending}
                       aria-label={"Delete " + s.name}
