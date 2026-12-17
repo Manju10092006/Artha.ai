@@ -25,7 +25,7 @@ export default function DatasetPreview() {
     setLoad({kind:"loading"});
     async function read() {
       try {
-        const response = await fetch(`${BACKEND_URL}/summary`, {signal: controller.signal});
+        const response = await fetch(`${BACKEND_URL}/summary`, {signal: controller.signal, cache: "no-store"});
         if (response.status === 403) {
           if (!controller.signal.aborted) setLoad({kind:"locked"});
           return;

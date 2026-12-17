@@ -25,19 +25,24 @@ export async function queryAI(question: string, context?: { columns?: string[]; 
   }
 }
 
-export async function uploadDataset(file: File) {
+type UploadResult = {rows: number; column_names: string[]} | {error: string};
+export async function uploadDataset(file: File): Promise<UploadResult> {
   try {
     const formData = new FormData();
     formData.append("file", file);
-    const response = await fetch(`${BACKEND_URL}/upload`, {
-      method: "POST",
-      body: formData,
-    });
-    return await response.json();
-  } catch (error) {
-    return {
-      error: "Upload failed. Make sure backend is running.",
-    };
+    const response = await fetch(`${BACKEND_URL}/upload`, { method: "POST", body: formData });
+    if (response.status === 403) return {error: "Dataset uploads are locked on this API."};
+    if (response.status === 413) return {error: "CSV files must be 5 MiB or smaller."};
+    if (response.status === 422 || response.status === 400) return {error: "Choose a readable CSV with headers and at least one data row."};
+    if (!response.ok) return {error: "The API could not save the dataset. Try again."};
+    const result = await response.json();
+    if (!Number.isInteger(result?.rows) || result.rows < 1 || !Array.isArray(result.column_names)
+      || !result.column_names.length || !result.column_names.every((column: unknown) => typeof column === "string")) {
+      return {error: "The API did not confirm the new dataset schema."};
+    }
+    return {rows: result.rows, column_names: result.column_names};
+  } catch {
+    return {error: "The upload could not be confirmed. Check the API connection and try again."};
   }
 }
 

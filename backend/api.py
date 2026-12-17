@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.data_engine import initialize_database, run_query
+from backend.upload_handler import upload_dataset, store_dataset
 from backend.data_engine import load_base_data, get_table_columns, DB_PATH, TABLE_NAME
 from backend.query_boundary import quote_identifier, read_query
 
@@ -23,7 +24,6 @@ try:
     from backend.chart_engine import select_chart
     from backend.context_manager import store_query, get_context
     from backend.response_formatter import format_response
-    from backend.upload_handler import upload_dataset, detect_schema, store_dataset
     HAS_ADVANCED_ENGINES = True
 except ImportError as e:
     logging.warning(f"Advanced engine modules not available: {e}")
@@ -168,60 +168,37 @@ async def summary_endpoint():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+CSV_LIMIT_BYTES = 5 * 1024 * 1024
+
+
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
-    """
-    Endpoint to upload a CSV dataset, detect its schema, and store it for analytics.
-    """
-    logger.info(f"Received file upload: {file.filename}")
-    if not file.filename.endswith('.csv'):
-        raise HTTPException(status_code=400, detail="Only CSV files are supported.")
-        
+    """Replace the active local-development dataset and return its schema."""
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Choose a CSV file.")
+    contents = await file.read(CSV_LIMIT_BYTES + 1)
+    if len(contents) > CSV_LIMIT_BYTES:
+        raise HTTPException(status_code=413, detail="CSV files must be 5 MiB or smaller.")
+
     try:
-        # Pass the SpooledTemporaryFile to pandas
         try:
-            # First try UTF-8
-            contents = await file.read()
-            df = upload_dataset(contents)
+            df = pd.read_csv(io.BytesIO(contents), encoding="utf-8-sig")
         except UnicodeDecodeError:
-            # Reset file pointer and retry with latin1
-            file.seek(0)
-            contents = await file.read()
-            df = upload_dataset(contents, encoding="latin1")
-        
-        # Detect schema
-        schema_cols = detect_schema(df)
-        
-        # Store to SQLite
+            df = upload_dataset(contents)
+        if df.empty:
+            raise ValueError("Dataset has no rows")
+    except (ValueError, pd.errors.ParserError, pd.errors.EmptyDataError):
+        raise HTTPException(status_code=422, detail="Provide a readable CSV with headers and at least one row.") from None
+
+    try:
         store_dataset(df)
-        
-        return {
-            "message": "Dataset uploaded successfully",
-            "columns": schema_cols,
-            "rows": len(df)
-        }
-    except Exception as e:
-        logger.error(f"Dataset upload failed: {e}")
-        contents = await file.read()
-        df = None
-        for enc in ['latin-1', 'cp1252', 'utf-8', 'utf-8-sig']:
-            try:
-                df = pd.read_csv(io.BytesIO(contents), encoding=enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if df is not None:
-            conn = sqlite3.connect(DB_PATH)
-            df.to_sql(TABLE_NAME, conn, if_exists='replace', index=False)
-            conn.commit()
-            conn.close()
-            return {
-                "status": "success",
-                "rows": len(df),
-                "columns": len(df.columns),
-                "column_names": list(df.columns)
-            }
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+    except Exception as exc:
+        logger.warning("Unable to store local CSV (%s).", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Could not save the dataset.") from None
+
+    names = list(df.columns)
+    return {"rows": len(df), "columns": len(names), "column_names": names}
+
 
 @app.post("/query", response_model=QueryResponse)
 def process_query(request: QueryRequest):
