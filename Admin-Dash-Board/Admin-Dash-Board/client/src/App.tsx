@@ -1,40 +1,220 @@
-import { Switch, Route } from "wouter";
-import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/not-found";
-import LandingPage from "@/pages/landing";
-import ChatPage from "@/pages/chat";
-import DatasetPreview from "@/pages/dataset-preview";
-import DashboardPage from "@/pages/dashboard";
-import UploadPage from "@/pages/upload";
-import LoginPage from "@/pages/login";
+import { useEffect, useState } from "react";
+import {
+  ChevronsUpDown,
+  Database,
+  Upload,
+  UserRound,
+  PanelRightOpen,
+  Search,
+} from "lucide-react";
+import { Source, Session, api, useRead, path, Profile } from "./workspace/api";
+import { Library, Account } from "./workspace/Dialog";
+import { Status } from "./workspace/Inspect";
+import { Workspace } from "./workspace/Workspace";
 
-function Router() {
-  return (
-    <Switch>
-      <Route path="/" component={LandingPage} />
-      <Route path="/chat" component={ChatPage} />
-      <Route path="/dataset-preview" component={DatasetPreview} />
-      <Route path="/login" component={LoginPage} />
-      <Route path="/dashboard" component={DashboardPage} />
-      <Route path="/dashboard/analytics" component={DashboardPage} />
-      <Route path="/upload" component={UploadPage} />
-      <Route component={NotFound} />
-    </Switch>
+type Modal = "account" | "datasets" | "upload" | "";
+const initial = () =>
+  location.pathname === "/upload"
+    ? "upload"
+    : location.pathname === "/login"
+      ? "account"
+      : "";
+export default function App() {
+  const session = useRead<Session>("/session");
+  const [generation, refresh] = useState(0);
+  useEffect(() => {
+    const changed = () => {
+      refresh((i) => i + 1);
+      session.retry();
+    };
+    const channel = new BroadcastChannel("artha-account");
+    channel.onmessage = changed;
+    window.addEventListener("signed-out", changed);
+    function check() {
+      if (document.visibilityState === "visible")
+        api<Session>("/session")
+          .then((s) => {
+            if (s.user !== session.value?.user) changed();
+          })
+          .catch(changed);
+    }
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      channel.close();
+      window.removeEventListener("signed-out", changed);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [session.value]);
+  return session.value ? (
+    <Shell
+      key={generation}
+      session={session.value}
+      refresh={() => {
+        const c = new BroadcastChannel("artha-account");
+        c.postMessage("changed");
+        c.close();
+        refresh((i) => i + 1);
+        session.retry();
+      }}
+    />
+  ) : (
+    <Status error={session.error} retry={session.retry} />
   );
 }
-
-function App() {
+function Shell({
+  session,
+  refresh,
+}: {
+  session: Session;
+  refresh: () => void;
+}) {
+  const [modal, show] = useState<Modal>(initial);
+  const sources = useRead<Source[]>("/datasets");
+  const [active, select] = useState<Source>();
+  const [assistant, toggle] = useState(
+    matchMedia("(min-width: 1000px)").matches,
+  );
+  const [command, open] = useState(false);
+  const source =
+    active ||
+    sources.value?.find(
+      (s) => s.id === sessionStorage.getItem("artha-source"),
+    ) ||
+    sources.value?.[0];
+  function choose(s: Source) {
+    select(s);
+    sessionStorage.setItem("artha-source", s.id);
+    close();
+    open(false);
+  }
+  function close() {
+    show("");
+    if (initial()) history.replaceState({}, "", "/");
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (!document.querySelector("dialog[open]")) open(true);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <div className="app">
+      <header className="top">
+        <div className="brand">
+          <img src="/mark.svg" alt="" />
+          Artha<span>AI</span>
+        </div>
+        <button
+          className="dataset"
+          onClick={() => show("datasets")}
+          aria-label={"Datasets, " + (source?.name || "Loading")}
+        >
+          <Database />
+          <span>{source?.name || "Datasets"}</span>
+          <ChevronsUpDown />
+        </button>
+        {source && (
+          <span className="tag">
+            {source.id === "sample" ? "Sample" : "Private"}
+          </span>
+        )}
+        <div className="spacer" />
+        <button
+          className="commands"
+          onClick={() => open(true)}
+          aria-label="Command menu Ctrl K"
+        >
+          <Search />
+          <kbd>Ctrl K</kbd>
+        </button>
+        {session.enabled && (
+          <button
+            className="outline import"
+            aria-label="Import CSV"
+            onClick={() => show("upload")}
+          >
+            <Upload />
+            <span>Import CSV</span>
+          </button>
+        )}
+        <button
+          aria-label={
+            session.user
+              ? "Local account " + session.user.slice(0, 2)
+              : session.enabled
+                ? "Sign in"
+                : "About sample mode"
+          }
+          onClick={() => show("account")}
+          className={session.user ? "avatar" : "signin"}
+        >
+          {session.user ? (
+            session.user.slice(0, 2).toUpperCase()
+          ) : (
+            <>
+              <UserRound />
+              <span>{session.enabled ? "Sign in" : "Sample mode"}</span>
+            </>
+          )}
+        </button>
+        {!assistant && (
+          <button aria-label="Open assistant" onClick={() => toggle(true)}>
+            <PanelRightOpen />
+          </button>
+        )}
+      </header>
+      {source ? (
+        <Document
+          key={source.id}
+          {...{ session, source, assistant, toggle, command, open }}
+          choose={(s) => {
+            choose(s);
+            sources.retry();
+          }}
+          signIn={() => show("account")}
+          library={() => show("datasets")}
+        />
+      ) : (
+        <Status error={sources.error} retry={sources.retry} />
+      )}
+      {modal === "account" || (modal === "upload" && !session.user) ? (
+        <Account
+          session={session}
+          close={close}
+          done={(s) => {
+            const upload = !!s.user && modal === "upload";
+            if (upload) history.replaceState({}, "", "/upload");
+            if (!s.user) sessionStorage.removeItem("artha-source");
+            if (!upload) close();
+            refresh();
+          }}
+        />
+      ) : modal && source && sources.value ? (
+        <Library
+          sources={sources.value}
+          selected={source.id}
+          choose={choose}
+          close={close}
+          upload={modal === "upload"}
+          session={session}
+          signIn={() => show("account")}
+          refresh={sources.retry}
+        />
+      ) : null}
+    </div>
   );
 }
-
-export default App;
+function Document(
+  props: Omit<React.ComponentProps<typeof Workspace>, "profile">,
+) {
+  const profile = useRead<Profile>(path(props.source.id));
+  return profile.value ? (
+    <Workspace {...props} profile={profile.value} />
+  ) : (
+    <Status error={profile.error} retry={profile.retry} />
+  );
+}
