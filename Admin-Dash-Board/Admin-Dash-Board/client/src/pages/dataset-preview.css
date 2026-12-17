@@ -19,3 +19,20 @@
 .dataset-preview th { white-space: nowrap; background: #edf5ef; }
 .dataset-preview th, .dataset-preview td { padding: .55rem .8rem; border-bottom: 1px solid #e0e8e1; min-width: 8rem; max-width: 25rem; overflow-wrap: anywhere; }
 .dataset-preview .preview-missing { color: #526258; font-style: italic; }
+.dataset-preview { background: #edf3ed; }
+.dataset-preview nav { border-bottom: 1px solid #cad8cd; align-items: center; padding-bottom: .9rem; }
+.dataset-preview nav a:first-child { font: 700 1.65rem/1 Georgia, serif; text-decoration: none; }
+.dataset-preview nav a:first-child span { color: #477d65; }
+.dataset-preview .preview-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .6rem; margin: 0 0 1.8rem; }
+.dataset-preview .preview-stats div { background: #eaf4ed; border-radius: .7rem; padding: .65rem clamp(.45rem,2vw,1.25rem); }
+.dataset-preview .preview-stats dt { color: #355449; line-height: 1.25; font-size: .85rem; }
+.dataset-preview .preview-stats dd { margin: .35rem 0 0; font: 500 clamp(1.3rem,4vw,2.4rem)/1 Georgia, serif; }
+.dataset-preview .preview-controls { display: flex; flex-wrap: wrap; gap: .55rem 1.2rem; align-items: end; }
+.dataset-preview .preview-controls .preview-checkbox { display: flex; align-items: center; gap: .45rem; min-height: 2.5rem; font-size: .9rem; }
+.dataset-preview .preview-profiles { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); padding: 0; list-style: none; gap: .65rem; margin: 1rem 0 1.6rem; max-height: 23rem; overflow: auto; }
+.dataset-preview .preview-profiles li { min-width: 0; border: 1px solid #d4e1d7; border-radius: .65rem; padding: .6rem .8rem; display: grid; gap: .08rem; overflow-wrap: anywhere; }
+.dataset-preview .preview-profiles li span, .dataset-preview small { color: #355449; font-size: .85rem; }
+.dataset-preview progress { display: block; width: 100%; height: .45rem; margin: .35rem 0 .15rem; accent-color: #477d65; }
+.dataset-preview .preview-rows { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .6rem; padding-top: .9rem; border-top: 1px solid #d4e1d7; }
+.dataset-preview button:disabled { background: #e6ece7; color: #4b6758; cursor: default; }
+.dataset-preview .preview-state { padding: .8rem 0; }
