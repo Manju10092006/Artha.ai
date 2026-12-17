@@ -4,14 +4,14 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend import api
+from backend import api, data_engine
 
 
 class DatasetModeTests(unittest.TestCase):
     def test_default_and_unknown_mode_do_not_seed_or_serve_dataset(self):
         for mode in ("", "hosted", "local"):
             with self.subTest(mode=mode), patch.dict(os.environ, {"ARTHA_DATASET_MODE": mode}):
-                with patch.object(api, "load_base_data") as seed, patch.object(api, "initialize_database") as init:
+                with patch.object(data_engine, "load_base_data") as seed, patch.object(data_engine, "initialize_database") as init:
                     with TestClient(api.app, client=("127.0.0.1", 50000)) as client:
                         self.assertEqual(client.get("/health").status_code, 200)
                         self.assertEqual(client.get("/summary").status_code, 403)

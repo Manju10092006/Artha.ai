@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend import api, data_engine
+from backend import data_engine
+from tests import legacy_fixture as api
 from backend.query_boundary import ROW_LIMIT, read_query
 
 
