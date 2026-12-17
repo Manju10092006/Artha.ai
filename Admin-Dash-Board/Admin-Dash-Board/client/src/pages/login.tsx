@@ -1,116 +1,36 @@
-﻿import { useState, FormEvent, useEffect } from "react";
-import { useLocation } from "wouter";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { useEffect } from "react";
+import { ArrowRight, ShieldOff } from "lucide-react";
+import { Link } from "wouter";
+import "./landing.css";
 
 export default function LoginPage() {
-  const [, navigate] = useLocation();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-
   useEffect(() => {
-    document.title = "Login - Artha";
+    const previousTitle = document.title;
+    document.title = "Sign-in unavailable | Artha";
+    return () => { document.title = previousTitle; };
   }, []);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setError("Please fill in all fields");
-      return;
-    }
-    setError("");
-    navigate("/chat");
-  };
-
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center px-4">
-      <Card className="w-full max-w-md shadow-xl border border-[#E2E8F0]">
-        <CardHeader className="space-y-3 text-center">
-          <div className="flex items-center justify-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#465FFF] to-[#7B8AFF] flex items-center justify-center text-white text-xl">
-              ✦
-            </div>
-            <div className="text-left">
-              <CardTitle className="text-xl font-bold text-[#0F172A]">Artha</CardTitle>
-              <CardDescription className="text-sm text-[#64748B]">
-                AI-Powered Marketing Analytics
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2 text-left">
-              <Label htmlFor="email" className="text-sm text-[#0F172A]">
-                Email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="bg-white"
-                placeholder="you@company.com"
-              />
-            </div>
-
-            <div className="space-y-2 text-left">
-              <Label htmlFor="password" className="text-sm text-[#0F172A]">
-                Password
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="bg-white"
-                placeholder="••••••••"
-              />
-            </div>
-
-            {error && (
-              <p className="text-xs font-medium text-red-500" data-testid="text-login-error">
-                {error}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              className="w-full bg-gradient-to-r from-[#465FFF] to-[#7B8AFF] text-white text-sm font-medium h-10"
-            >
-              Sign In
-            </Button>
-          </form>
-
-          <div className="flex items-center gap-3 text-xs text-[#94A3B8]">
-            <div className="h-px bg-[#E2E8F0] flex-1" />
-            <span>or</span>
-            <div className="h-px bg-[#E2E8F0] flex-1" />
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full bg-white text-sm font-medium h-10 border-[#E2E8F0]"
-          >
-            Continue with Google
-          </Button>
-
-          <div className="pt-2 text-center">
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="text-xs text-[#64748B] hover:text-[#111827] underline-offset-2 hover:underline"
-            >
-              Back to Home
-            </button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+  return <div className="artha-start">
+    <nav aria-label="Artha navigation">
+      <Link href="/" className="artha-mark">artha<span>.</span></Link>
+      <Link href="/dataset-preview">Dataset workspace <ArrowRight size={16} aria-hidden="true" /></Link>
+    </nav>
+    <main>
+      <div className="start-hero">
+        <header>
+          <p className="start-overline">Artha / Account access</p>
+          <h1>Sign-in is unavailable.</h1>
+          <p className="start-intro">Account authentication isn’t configured. Artha won’t ask for a password here or open dataset access through this page.</p>
+          <Link href="/" className="start-action">Back to Artha <ArrowRight size={18} aria-hidden="true" /></Link>
+        </header>
+        <section className="start-panel" aria-labelledby="access-note">
+          <p className="start-overline"><ShieldOff size={17} aria-hidden="true" /> Dataset access</p>
+          <h2 id="access-note">Access depends on the connected API</h2>
+          <p>Use the workspace to check whether the API is serving a dataset sample. No account is created by visiting the workspace.</p>
+          <div className="start-controls"><Link href="/dataset-preview">Check the dataset workspace <ArrowRight size={15} aria-hidden="true" /></Link></div>
+        </section>
+      </div>
+    </main>
+    <footer>Artha Analytics <span>No account session has been created.</span></footer>
+  </div>;
 }
-
