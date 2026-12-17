@@ -1,8 +1,8 @@
 import pandas as pd
 import sqlite3
 import os
-from backend.sql_validator import validate_sql
-from backend.cache_manager import store_cache, get_cached_result
+from contextlib import closing
+from backend.query_boundary import open_readonly, read_query
 
 # Define paths relative to the current file's directory
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -36,14 +36,15 @@ def load_base_data():
 
 def get_table_columns():
     try:
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute(f"PRAGMA table_info({TABLE_NAME})")
-        cols = [row[1] for row in cursor.fetchall()]
-        conn.close()
-        return cols
-    except:
+        with closing(open_readonly(DB_PATH)) as connection:
+            return [
+                row[0] for row in connection.execute(
+                    "SELECT name FROM pragma_table_info(?)", (TABLE_NAME,)
+                )
+            ]
+    except sqlite3.Error:
         return []
+
 
 def get_summary():
     try:
@@ -86,32 +87,9 @@ def initialize_database():
         print("Database initialized successfully.")
         
 def run_query(sql_query):
-    """
-    Executes the provided SQL query against the SQLite database 
-    and returns the result as a pandas DataFrame.
-    """
-    
-    # Validate SQL query before execution
-    safe_query = validate_sql(sql_query)
-    
-    # Check if the result is cached
-    cached_df = get_cached_result(safe_query)
-    if cached_df is not None:
-        print("Returning cached result for query.")
-        return cached_df
-        
-    conn = sqlite3.connect(DB_PATH)
-    
-    # Execute query and load into dataframe
-    df = pd.read_sql_query(safe_query, conn)
-    
-    # Close the connection
-    conn.close()
-    
-    # Store the result in cache
-    store_cache(safe_query, df)
-    
-    return df
+    """Run bounded analytics on the current dataset, without stale result caching."""
+    columns, rows = read_query(DB_PATH, TABLE_NAME, sql_query)
+    return pd.DataFrame.from_records(rows, columns=columns)
 
 
 def test_query():

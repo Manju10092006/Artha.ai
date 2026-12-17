@@ -1,4 +1,4 @@
-const BACKEND_URL = "http://localhost:8000";
+export const BACKEND_URL = (import.meta.env.VITE_ARTHA_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 export async function queryAI(question: string, context?: { columns?: string[]; rows?: number; dataset?: string }) {
   try {

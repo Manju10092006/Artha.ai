@@ -1,9 +1,7 @@
-import os
 import io
 import sqlite3
 import pandas as pd
 import logging
-import requests as http_requests
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -14,6 +12,7 @@ from pydantic import BaseModel
 
 from backend.data_engine import initialize_database, run_query
 from backend.data_engine import load_base_data, get_table_columns, DB_PATH, TABLE_NAME
+from backend.query_boundary import quote_identifier, read_query
 
 try:
     from backend.query_engine import generate_query
@@ -85,15 +84,24 @@ def smart_sql(question: str) -> str:
     metric_col = revenue_col or conversion_col or roi_col
     if not group_col or not metric_col:
         if len(cols) >= 2:
-            return f'SELECT "{cols[0]}", COUNT(*) as count FROM {TABLE_NAME} GROUP BY "{cols[0]}" ORDER BY count DESC LIMIT 10'
+            first = quote_identifier(cols[0])
+            return f"SELECT {first}, COUNT(*) as count FROM {TABLE_NAME} GROUP BY {first} ORDER BY count DESC LIMIT 10"
         return f"SELECT * FROM {TABLE_NAME} LIMIT 10"
-    if 'revenue' in q and 'campaign' in q:
-        return f'SELECT "{campaign_col}", SUM("{revenue_col}") as total FROM {TABLE_NAME} GROUP BY "{campaign_col}" ORDER BY total DESC LIMIT 10'
+    group = quote_identifier(group_col)
+    metric = quote_identifier(metric_col)
+    if 'revenue' in q and 'campaign' in q and campaign_col and revenue_col:
+        campaign = quote_identifier(campaign_col)
+        revenue = quote_identifier(revenue_col)
+        return f"SELECT {campaign}, SUM({revenue}) as total FROM {TABLE_NAME} GROUP BY {campaign} ORDER BY total DESC LIMIT 10"
     if 'roi' in q:
-        return f'SELECT "{channel_col or group_col}", AVG("{roi_col or metric_col}") as avg_roi FROM {TABLE_NAME} GROUP BY "{channel_col or group_col}" ORDER BY avg_roi DESC LIMIT 10'
+        channel = quote_identifier(channel_col or group_col)
+        roi = quote_identifier(roi_col or metric_col)
+        return f"SELECT {channel}, AVG({roi}) as avg_roi FROM {TABLE_NAME} GROUP BY {channel} ORDER BY avg_roi DESC LIMIT 10"
     if 'conversion' in q:
-        return f'SELECT "{group_col}", SUM("{conversion_col or metric_col}") as total FROM {TABLE_NAME} GROUP BY "{group_col}" ORDER BY total DESC LIMIT 10'
-    return f'SELECT "{group_col}", SUM("{metric_col}") as total FROM {TABLE_NAME} GROUP BY "{group_col}" ORDER BY total DESC LIMIT 10'
+        conversion = quote_identifier(conversion_col or metric_col)
+        return f"SELECT {group}, SUM({conversion}) as total FROM {TABLE_NAME} GROUP BY {group} ORDER BY total DESC LIMIT 10"
+    return f"SELECT {group}, SUM({metric}) as total FROM {TABLE_NAME} GROUP BY {group} ORDER BY total DESC LIMIT 10"
+
 
 def pick_chart(sql: str, data: list) -> str:
     if not data:
@@ -117,16 +125,9 @@ def basic_insight(question: str, data: list) -> str:
     return f"Found {len(data)} data points."
 
 def run_simple_query(sql: str) -> list:
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        cursor.execute(sql)
-        columns = [desc[0] for desc in cursor.description]
-        rows = cursor.fetchall()
-        conn.close()
-        return [dict(zip(columns, row)) for row in rows]
-    except Exception as e:
-        raise Exception(f"Query failed: {e}")
+    columns, rows = read_query(DB_PATH, TABLE_NAME, sql)
+    return [dict(zip(columns, row)) for row in rows]
+
 
 @app.get("/health")
 async def health_check():
@@ -209,7 +210,7 @@ def process_query(request: QueryRequest):
     Endpoint to process a natural language question and return structured analytics.
     """
     question = request.question
-    logger.info(f"Received question: {question}")
+    logger.info("Received analytics question")
     
     try:
         if not HAS_ADVANCED_ENGINES:
@@ -243,10 +244,13 @@ def process_query(request: QueryRequest):
         return QueryResponse(**formatted_payload)
         
     except Exception as e:
-        logger.error(f"Advanced pipeline failed: {e}. Falling back...")
-        
-        sql = smart_sql(request.question)
-        data = run_simple_query(sql)
+        logger.warning("Advanced analytics failed (%s); using fallback.", type(e).__name__)
+        try:
+            sql = smart_sql(request.question)
+            data = run_simple_query(sql)
+        except (sqlite3.Error, ValueError) as fallback_error:
+            logger.warning("Fallback analytics failed (%s).", type(fallback_error).__name__)
+            raise HTTPException(status_code=503, detail="Analytics is temporarily unavailable.") from None
         chart_type = pick_chart(sql, data)
         insight = basic_insight(request.question, data)
         return QueryResponse(

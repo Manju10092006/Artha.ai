@@ -1,3 +1,4 @@
+import { BACKEND_URL } from "@/lib/api";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -249,7 +250,7 @@ const runAnomalyDetection = async (
 ) => {
   setScanningFn(true);
   try {
-    const analysisRes = await fetch("http://localhost:8000/analysis");
+    const analysisRes = await fetch(`${BACKEND_URL}/analysis`);
     const analysis = await analysisRes.json();
     const kpis = analysis?.kpis || {};
     const charts = analysis?.charts || {};
@@ -512,7 +513,7 @@ export default function ChatPage() {
   }, [messages]);
 
   useEffect(() => {
-    fetch("http://localhost:8000/analysis")
+    fetch(`${BACKEND_URL}/analysis`)
       .then((r) => r.json())
       .then((d) => setKpiData(d))
       .catch(() => {});
@@ -702,7 +703,7 @@ export default function ChatPage() {
     if (isWhatIfQuery(question)) {
       setIsLoading(true);
       try {
-        const analysisRes = await fetch("http://localhost:8000/analysis");
+        const analysisRes = await fetch(`${BACKEND_URL}/analysis`);
         const analysis = await analysisRes.json();
         const kpis = analysis?.kpis || {};
         const charts = analysis?.charts || {};
@@ -978,17 +979,17 @@ export default function ChatPage() {
 
       try {
         const [res1, res2, res3] = await Promise.all([
-          fetch("http://localhost:8000/query", {
+          fetch(`${BACKEND_URL}/query`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question: q1 }),
           }),
-          fetch("http://localhost:8000/query", {
+          fetch(`${BACKEND_URL}/query`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question: q2 }),
           }),
-          fetch("http://localhost:8000/query", {
+          fetch(`${BACKEND_URL}/query`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question: q3 }),
@@ -1101,7 +1102,7 @@ export default function ChatPage() {
       // Call backend for real data
       let queryResult: any = null;
       try {
-        const backendRes = await fetch("http://localhost:8000/query", {
+        const backendRes = await fetch(`${BACKEND_URL}/query`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: userMessage }),
@@ -1356,7 +1357,7 @@ Example format: ["Q1", "Q2", "Q3", "Q4"]`;
     setGeneratingReport(true);
     setShowReport(true);
     try {
-      const analysisRes = await fetch("http://localhost:8000/analysis");
+      const analysisRes = await fetch(`${BACKEND_URL}/analysis`);
       const analysis = await analysisRes.json();
       const kpis = analysis?.kpis || {};
       const charts = analysis?.charts || {};

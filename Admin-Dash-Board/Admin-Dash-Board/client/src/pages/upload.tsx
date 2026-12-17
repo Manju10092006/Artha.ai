@@ -1,3 +1,4 @@
+import { BACKEND_URL } from "@/lib/api";
 ﻿import { useState, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
@@ -113,7 +114,7 @@ export default function UploadPage() {
   const handleStartAnalyzing = async () => {
     // Fetch summary data from backend to pass to Dashboard-Mirror
     try {
-      const res = await fetch("http://localhost:8000/summary");
+      const res = await fetch(`${BACKEND_URL}/summary`);
       if (res.ok) {
         const summary = await res.json();
         localStorage.setItem("Artha_dashboard_data", JSON.stringify({

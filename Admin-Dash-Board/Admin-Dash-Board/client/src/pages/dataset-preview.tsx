@@ -1,10 +1,10 @@
+import { BACKEND_URL } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import "./dataset-preview.css";
 
 type Sample = { column_names: string[]; data: Record<string, unknown>[] };
 type Load = { kind: "loading" | "error" } | { kind: "ready"; sample: Sample };
-const sampleUrl = (import.meta.env.VITE_ARTHA_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 export default function DatasetPreview() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -19,7 +19,7 @@ export default function DatasetPreview() {
     setLoad({kind:"loading"});
     async function read() {
       try {
-        const response = await fetch(`${sampleUrl}/summary`, {signal: controller.signal});
+        const response = await fetch(`${BACKEND_URL}/summary`, {signal: controller.signal});
         if (!response.ok) throw new Error("Unavailable");
         const sample: Sample = await response.json();
         if (!Array.isArray(sample.column_names) || !sample.column_names.every(c => typeof c === "string")

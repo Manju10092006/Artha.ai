@@ -1,3 +1,4 @@
+import { BACKEND_URL } from "@/lib/api";
 import { useState, useEffect, useRef } from "react";
 import {
   BarChart,
@@ -36,7 +37,7 @@ export default function DashboardPreview({
   // Fetch real data from backend as fallback
   useEffect(() => {
     if (!chartData || chartData.length === 0) {
-      fetch("http://localhost:8000/analysis?t=" + Date.now())
+      fetch(`${BACKEND_URL}/analysis?t=` + Date.now())
         .then((r) => r.json())
         .then((data) => {
           const firstAvailableChart =

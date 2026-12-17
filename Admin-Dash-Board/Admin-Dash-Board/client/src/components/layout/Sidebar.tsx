@@ -1,3 +1,4 @@
+import { BACKEND_URL } from "@/lib/api";
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
@@ -135,7 +136,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
 
   // Fetch KPI data (same endpoint as chat.tsx)
   useEffect(() => {
-    fetch("http://localhost:8000/analysis")
+    fetch(`${BACKEND_URL}/analysis`)
       .then((r) => r.json())
       .then((data) => setKpiData(data))
       .catch(() => {});
