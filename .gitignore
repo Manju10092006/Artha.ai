@@ -28,3 +28,9 @@ ENV/
 # DB
 *.db
 marketing.db
+
+# Local-only workspace state
+*.sqlite3
+*.sqlite3-*
+*.key
+*.artha-backup

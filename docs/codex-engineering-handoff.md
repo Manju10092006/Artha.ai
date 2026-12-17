@@ -1,0 +1,24 @@
+# Artha AI engineering handoff for Codex
+
+Codex owns Artha AI engineering and its Spectral × Titanium redesign. This handoff is documentation only; it changes no application files. Coordinate against the current active Codex checkout before cherry-picking, merging, or editing overlapping files.
+
+## Start here
+
+- Existing implementation: [draft PR #1](https://github.com/Manju10092006/Artha.ai/pull/1), branch `dot/locked-dataset-hosting-20261217`. Baseline at handoff: `b44113b870a97a028a7b8c185c5d5abe9ee8128c` (tree `f43314b5c00629d56a19d8ef32ff7ceaea758099`); not merged or deployed. Compare your current checkout against this base, retaining unrelated changes. Do not replace the review branch or assume main contains it.
+- Preserve earlier checkpoints: split hosting `5a8ebbe`, locked hosting `0f1fb5e`, analytical workspace `b139d52`, dataset-first landing `7bb342f`, no simulated login and isolated storage prototype `f23e7ff`, CSV/schema refresh `b44113b`.
+- Active Lens client lives under `Admin-Dash-Board/Admin-Dash-Board/client/src`. Changed: App router, API helper, landing/login/upload/chat/dataset-preview pages and their related CSS, DashboardPreview and Sidebar. Vite and Vercel config plus public API-origin example are alongside the client. Backend changes: `api.py`, `data_engine.py`, `query_boundary.py`, and the separate `owner_dataset_store.py`. See `git diff --name-status main...b44113b870a97a028a7b8c185c5d5abe9ee8128c` for the complete list.
+
+## Working behavior and evidence
+
+- A correct CSV upload returns confirmed counts and column names. Upload opens an uncached in-app preview rather than launching localhost:5000. Invalid CSV did not replace the previous test dataset.
+- Dataset screen profiles columns from the returned sample, shows missing cells, filters and paginates. Landing distinguishes offline, locked, empty, and ready, without automatically calling the API. The account route explicitly collects no credentials. Nearby chat/dashboard paths have not been fully validated.
+- The analytics SQL path is bounded and read-only. Default backend permits liveness and does not seed or serve datasets. Local-development mode is for disposable local data only; bind to loopback with proxy headers off. See [deployment notes](deployment-lens.md).
+- Vite production build passed. Chromium at 390 px verified real local FastAPI/disposable SQLite uploads changed headers from campaign/revenue to city/units and rejected malformed data. Earlier 390/1280 synthetic browser checks covered landing, filters, paging, offline/locked, and the no-credentials account page. Fifteen backend tests passed, including upload schema, locked mode, SQL boundary and storage. Reproduce from repo root with `python -m unittest discover -s tests` after installing test requirements; frontend build with `npm ci && npm run build` in the nested frontend directory. For browser smoke, use loopback-only API, disposable SQLite, and two wholly synthetic CSV fixtures. No live hosting or real customer data was verified.
+
+## Next implementation and non-negotiable gates
+
+1. Preserve real states and dynamic schema through the redesign. Retain keyboard navigation, narrow-screen layouts, clear absence of data and truthful sample-size labels. Use the owner's Spectral × Titanium design direction, not placeholder metrics or copied dashboards.
+2. Implement server-verified identity, session lifecycle, resource authorization and owner-scoped upload/preview/query. Keep hosted dataset routes closed until two independent fake accounts pass stage isolation checks. Never derive ownership from client-provided IDs or CORS.
+3. The SQLite owner store is a **separate local prototype**, with logical quotas and transactional inserts tested against temp files. It is not connected to the active shared table, not an auth solution, not encrypted by itself, and not intended for horizontal replicas. Choose protected durable storage without Supabase, retention/deletion, encrypted transport/storage, restore testing and rollback before real uploads. See [storage notes](owner-dataset-storage.md).
+4. Existing local upload replaces a shared active table and startup may reseed it; isolate or replace that path before hosting. Some existing Lens screens call missing `/analysis`; implement or remove broken functionality with honest UI states. Do not represent hosted sign-in or charts as working before verification.
+5. Vercel frontend uses nested project root and `dist/public`; API URL is public configuration, not a secret. Render backend is a candidate only. Confirm exact staging origins, provider secrets handling, bounded upload, end-to-end browser behavior, 100-concurrent-user staging workload as applicable, telemetry and backup restore before production. No paid infrastructure or live promotion on the strength of these isolated tests.

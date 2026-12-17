@@ -1,0 +1,233 @@
+{
+  "phases": {
+    "accounts": {
+      "vus": 100,
+      "peak_in_flight": 3,
+      "seconds": 3.53,
+      "req_s": 28.36,
+      "cpu_cores": 2.01,
+      "peak_rss_mib": 191.2,
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 100.6,
+      "p95_ms": 150.7,
+      "p99_ms": 170.2
+    },
+    "ingest": {
+      "vus": 100,
+      "peak_in_flight": 100,
+      "seconds": 2.48,
+      "req_s": 40.28,
+      "cpu_cores": 0.74,
+      "peak_rss_mib": 158.9,
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 1491.7,
+      "p95_ms": 2231.9,
+      "p99_ms": 2318.7
+    },
+    "normal": {
+      "vus": 10,
+      "peak_in_flight": 10,
+      "seconds": 1.2,
+      "req_s": 50.05,
+      "cpu_cores": 0.35,
+      "peak_rss_mib": 159.0,
+      "requests": 60,
+      "errors": {},
+      "p50_ms": 31.0,
+      "p95_ms": 77.1,
+      "p99_ms": 100.2
+    },
+    "growth": {
+      "vus": 50,
+      "peak_in_flight": 50,
+      "seconds": 2.4,
+      "req_s": 125.03,
+      "cpu_cores": 1.4,
+      "peak_rss_mib": 158.5,
+      "requests": 300,
+      "errors": {},
+      "p50_ms": 182.2,
+      "p95_ms": 300.5,
+      "p99_ms": 333.8
+    },
+    "sustained": {
+      "vus": 100,
+      "peak_in_flight": 100,
+      "seconds": 33.09,
+      "req_s": 90.66,
+      "cpu_cores": 0.82,
+      "peak_rss_mib": 160.2,
+      "requests": 3000,
+      "errors": {},
+      "p50_ms": 40.1,
+      "p95_ms": 268.3,
+      "p99_ms": 511.5
+    },
+    "spike": {
+      "vus": 100,
+      "peak_in_flight": 100,
+      "seconds": 0.35,
+      "req_s": 283.37,
+      "cpu_cores": 0.89,
+      "peak_rss_mib": 159.1,
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 262.1,
+      "p95_ms": 310.3,
+      "p99_ms": 316.7
+    },
+    "filtered": {
+      "vus": 100,
+      "peak_in_flight": 100,
+      "seconds": 1.97,
+      "req_s": 50.67,
+      "cpu_cores": 0.94,
+      "peak_rss_mib": 164.0,
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 1642.5,
+      "p95_ms": 1916.3,
+      "p99_ms": 1936.9
+    },
+    "recovery": {
+      "vus": 10,
+      "peak_in_flight": 10,
+      "seconds": 1.14,
+      "req_s": 52.69,
+      "cpu_cores": 0.3,
+      "peak_rss_mib": 163.0,
+      "requests": 60,
+      "errors": {},
+      "p50_ms": 27.0,
+      "p95_ms": 50.6,
+      "p99_ms": 62.2
+    }
+  },
+  "operations": {
+    "register": {
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 100.6,
+      "p95_ms": 150.7,
+      "p99_ms": 170.2
+    },
+    "upload": {
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 1491.7,
+      "p95_ms": 2231.9,
+      "p99_ms": 2318.7
+    },
+    "list": {
+      "requests": 570,
+      "errors": {},
+      "p50_ms": 38.7,
+      "p95_ms": 514.6,
+      "p99_ms": 614.9
+    },
+    "profile": {
+      "requests": 570,
+      "errors": {},
+      "p50_ms": 40.9,
+      "p95_ms": 303.7,
+      "p99_ms": 367.5
+    },
+    "preview": {
+      "requests": 570,
+      "errors": {},
+      "p50_ms": 49.3,
+      "p95_ms": 173.6,
+      "p99_ms": 215.0
+    },
+    "inventory": {
+      "requests": 570,
+      "errors": {},
+      "p50_ms": 59.8,
+      "p95_ms": 176.8,
+      "p99_ms": 225.0
+    },
+    "switch": {
+      "requests": 570,
+      "errors": {},
+      "p50_ms": 34.8,
+      "p95_ms": 177.8,
+      "p99_ms": 214.9
+    },
+    "marketing": {
+      "requests": 670,
+      "errors": {},
+      "p50_ms": 48.0,
+      "p95_ms": 276.2,
+      "p99_ms": 306.2
+    },
+    "filtered": {
+      "requests": 100,
+      "errors": {},
+      "p50_ms": 1642.5,
+      "p95_ms": 1916.3,
+      "p99_ms": 1936.9
+    }
+  },
+  "breaches": [],
+  "bytes_uploaded": 497167,
+  "uploaded": 100,
+  "peak_pending": 100,
+  "database": {
+    "check": [
+      [
+        "ok"
+      ]
+    ],
+    "records": 100,
+    "bytes": 643072
+  },
+  "host": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cores": 14,
+    "logical": 20,
+    "ram_gib": 15.7,
+    "python": "3.13.2",
+    "sqlite": "3.45.3",
+    "uvicorn": "0.58.0",
+    "httpx": "0.29.0",
+    "psutil": "7.2.2"
+  },
+  "packages": {
+    "fastapi": "0.168.1",
+    "starlette": "1.10.0",
+    "argon2-cffi": "25.1.0",
+    "cryptography": "51.0.1",
+    "python-multipart": "0.0.36",
+    "pydantic": "2.14.4"
+  },
+  "started": "2026-12-18T01:03:16+05:30",
+  "sha256_lf": {
+    "backend/api.py": "1596e76674e45bcb614853a67ee118adb5353388655b8451b0dbc84ab90f5a1e",
+    "backend/vault.py": "3ad2c0d87f083b4de7e3805915ca0f64e5fc0b7b0effac02708286752119b082",
+    "backend/analysis.py": "a36442903628e91a3632725809f53ef5700bbdd40488d95050c0c433e7a4ca88",
+    "backend/analytical_plan.py": "a508fa117bd5c400a264a7e0322e3e1d822dd246406e59029bd0a88aa178bbf2",
+    "backend/question.py": "3d2dc77bceac3058b3916a39c5c87e360f993cf53829da97e779d370bf3a28ff",
+    "backend/owner_dataset_store.py": "05cf0983074c33c9aacaced50a69caa9b17c9f47077ce5a1b5628238673a2371",
+    "tools/load_workspace.py": "a1be8c5fec88362434f02258b60a51533e03df7907264f869c176962cc1355f2",
+    "data/marketing_data.csv": "daa75aef324d1d46387aba90e6ffc2572626da5f603a984cba5c817c4e2f77d3"
+  },
+  "p95_budget_ms": {
+    "register": 3000,
+    "upload": 3000,
+    "list": 1000,
+    "profile": 1000,
+    "preview": 1000,
+    "inventory": 3000,
+    "switch": 1000,
+    "marketing": 3000,
+    "filtered": 3000
+  },
+  "totals": {
+    "requests": 3820,
+    "errors": 0,
+    "timeouts": 0
+  }
+}

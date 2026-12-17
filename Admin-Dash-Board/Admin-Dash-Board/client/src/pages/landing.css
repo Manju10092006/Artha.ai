@@ -1,0 +1,27 @@
+.artha-start { min-height: 100vh; background: #edf3ed; color: #12291f; font: 1rem/1.6 system-ui,sans-serif; padding: 0 clamp(1rem,5vw,4rem); }
+.artha-start > * { max-width: 75rem; margin-inline: auto; }
+.artha-start nav, .artha-start footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem 1.25rem; padding: 1.1rem 0; }
+.artha-start nav { border-bottom: 1px solid #c9d9cd; }
+.artha-start a { color: #154a35; display: inline-flex; align-items: center; gap: .5rem; text-decoration: underline; text-underline-offset: .22em; }
+.artha-start .artha-mark { font: 700 2rem/1 Georgia,serif; text-decoration: none; gap: 0; }
+.artha-start .artha-mark span { color: #4e8068; }
+.artha-start .start-hero { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); align-items: center; gap: clamp(1.5rem,6vw,5rem); margin-block: clamp(2rem,8vw,6rem); }
+.artha-start .start-overline { font-size: .82rem; text-transform: uppercase; letter-spacing: .11em; font-weight: 700; color: #36624d; display: flex; align-items: center; gap: .5rem; }
+.artha-start h1 { font: 500 clamp(2.8rem,7vw,5.3rem)/.99 Georgia,serif; letter-spacing: -.055em; margin: .75rem 0 1rem; max-width: 15ch; }
+.artha-start .start-intro, .artha-start .start-panel p:not(.start-overline), .artha-start .start-steps p { color: #3b5849; }
+.artha-start .start-intro { max-width: 46ch; margin-bottom: 1rem; }
+.artha-start .start-action, .artha-start button { border-radius: .48rem; padding: .6rem .9rem; font-weight: 650; text-decoration: none; }
+.artha-start .start-action { background: #174d37; color: #fff; }
+.artha-start .start-panel { background: white; border-radius: 1rem; border: 1px solid #c9d9cd; padding: clamp(1rem,4vw,2rem); box-shadow: 0 12px 35px #163e2710; }
+.artha-start h2 { font: 500 clamp(1.55rem,3vw,2.2rem)/1.15 Georgia,serif; margin: .55rem 0; }
+.artha-start .start-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; margin-top: 1rem; }
+.artha-start button { background: #e9f3eb; color: #154a35; border: 1px solid #b2c9b9; }
+.artha-start button:disabled { opacity: .8; cursor: progress; }
+.artha-start :focus-visible { outline: 3px solid #b65022; outline-offset: 3px; }
+.artha-start .start-steps { border-top: 1px solid #c9d9cd; padding-block: 1.5rem; }
+.artha-start ol { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: 1rem; }
+.artha-start li { border: 1px solid #c9d9cd; background: #f6f9f5; padding: 1rem; border-radius: .75rem; }
+.artha-start li svg { color: #285d45; }
+.artha-start h3 { font-weight: 750; margin: .25rem 0; }
+.artha-start footer { border-top: 1px solid #c9d9cd; color: #3b5849; font-size: .88rem; }
+@media(max-width: 760px) { .artha-start .start-hero { grid-template-columns: 1fr; } }

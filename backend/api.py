@@ -1,268 +1,445 @@
-import os
-import io
-import sqlite3
-import pandas as pd
+"""Artha workspace. Hosted data is limited to the bundled public examples."""
+from collections import OrderedDict, deque
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+import json
 import logging
-import requests as http_requests
-from dotenv import load_dotenv
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from threading import BoundedSemaphore, Event, Lock, Thread
+import time
+from typing import Annotated
 
-load_dotenv()
+from cryptography.exceptions import InvalidTag
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartParser
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from backend import analysis, recovery, examples
+from backend.owner_dataset_store import MAX_DATASET_BYTES, DatasetLimitExceeded
+from backend.vault import InvalidCredentials, SESSION_SECONDS, Vault
 
-from backend.data_engine import initialize_database, run_query
-from backend.data_engine import load_base_data, get_table_columns, DB_PATH, TABLE_NAME
+log = logging.getLogger("uvicorn.error")
+COOKIE = "artha_session"
+LOCAL = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?")
+PASSWORD_SLOTS = BoundedSemaphore(3)
+COMPUTE_SLOTS = BoundedSemaphore(4)
 
-try:
-    from backend.query_engine import generate_query
-    from backend.insight_engine import generate_insight as llm_generate_insight
-    from backend.chart_engine import select_chart
-    from backend.context_manager import store_query, get_context
-    from backend.response_formatter import format_response
-    from backend.upload_handler import upload_dataset, detect_schema, store_dataset
-    HAS_ADVANCED_ENGINES = True
-except ImportError as e:
-    logging.warning(f"Advanced engine modules not available: {e}")
-    HAS_ADVANCED_ENGINES = False
 
-# Setup logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+class Limits:
+    def __init__(self):
+        self.events = OrderedDict()
+        self.lock = Lock()
 
-app = FastAPI(title="AI Marketing Analytics API")
+    def charge(self, key, cap=180, seconds=60):
+        with self.lock:
+            now = time.monotonic()
+            window = self.events.setdefault(key, deque())
+            self.events.move_to_end(key)
+            if len(self.events) > 4096:
+                self.events.popitem(last=False)
+            while window and window[0] <= now - seconds:
+                window.popleft()
+            if len(window) >= cap:
+                raise HTTPException(429, "Too many requests. Please wait before trying again.",
+                                    headers={"Retry-After": str(1 + int(seconds + window[0] - now))})
+            window.append(now)
 
-@app.on_event("startup")
-async def startup_event():
+
+class Snapshots:
+    """Cache immutable private parses. Always authorize even on hit."""
+    def __init__(self):
+        self.entries = OrderedDict()
+        self.lock = Lock()
+
+    def remove(self, owner, key):
+        with self.lock:
+            self.entries.pop((owner, key), None)
+
+    def put(self, owner, key, dataset):
+        profile = dataset.profile()
+        weight = profile["rows"] * len(profile["columns"])
+        with self.lock:
+            self.entries[owner, key] = dataset, weight
+            while len(self.entries) > 128 or sum(i[1] for i in self.entries.values()) > 500_000:
+                self.entries.popitem(last=False)
+
+    def get(self, vault, owner, key):
+        with self.lock:
+            item = self.entries.get((owner, key))
+            if item:
+                self.entries.move_to_end((owner, key))
+        data = vault.load(owner, key, cached=bool(item))
+        if item:
+            return item[0]
+        raw, meta = data
+        with COMPUTE_SLOTS:
+            dataset = analysis.parse(raw, meta["roles"])
+        self.put(owner, key, dataset)
+        return dataset
+
+
+@asynccontextmanager
+async def lifespan(app):
+    state = app.state
+    state.vault = None
+    state.cache = Snapshots()
+    state.limits = Limits()
+    state.pending = 0
+    if os.getenv("ARTHA_DATASET_MODE") == "local-development":
+        if os.getenv("RENDER") or os.getenv("VERCEL"):
+            raise RuntimeError("Local accounts are not available on hosted services.")
+        state.vault = Vault(Path(os.environ["ARTHA_DATABASE"]), Path(os.environ["ARTHA_KEY_FILE"]))
+    state.examples = examples.examples() if state.vault is None else {}
+    state.sample = analysis.sample()
+    state.public = dict(id="sample", name="Marketing campaigns", rows=state.sample.profile()["rows"])
+    worker = None
+    directory = os.getenv("ARTHA_BACKUP_DIR")
+    if state.vault and directory:
+        folder = Path(directory)
+        if not folder.is_absolute() or not folder.is_dir():
+            raise RuntimeError("ARTHA_BACKUP_DIR must be an existing absolute directory.")
+        stop = Event()
+        worker = Thread(target=recovery.schedule, args=(state.vault, folder, stop), name="backup", daemon=True)
+        worker.start()
     try:
-        logger.info("Loading base marketing data...")
-        load_base_data()
-        logger.info("Base marketing data loaded.")
-    except Exception as e:
-        logger.error(f"Failed to load base data: {e}")
-    initialize_database()
+        yield
+    finally:
+        if worker:
+            stop.set()
+            await run_in_threadpool(worker.join, 10)
+        state.cache = state.vault = None
 
-# Enable CORS for frontend requests
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Adjust this in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-class QueryRequest(BaseModel):
-    question: str
+app = FastAPI(title="Artha", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-class QueryResponse(BaseModel):
-    chart: str
-    title: str
-    data: list
-    insight: str
-    suggestions: list = []
 
-def smart_sql(question: str) -> str:
-    q = question.lower()
-    try:
-        cols = get_table_columns()
-    except:
-        cols = []
-    col_lower = {c.lower(): c for c in cols}
-    def find_col(*keywords):
-        for kw in keywords:
-            for cl, c in col_lower.items():
-                if kw in cl:
-                    return c
-        return None
-    revenue_col = find_col('revenue', 'sales', 'amount')
-    campaign_col = find_col('campaign_type', 'campaign', 'type')
-    channel_col = find_col('channel', 'platform', 'source')
-    roi_col = find_col('roi', 'return')
-    conversion_col = find_col('conversion', 'convert', 'leads')
-    language_col = find_col('language', 'lang')
-    group_col = campaign_col or channel_col or language_col
-    metric_col = revenue_col or conversion_col or roi_col
-    if not group_col or not metric_col:
-        if len(cols) >= 2:
-            return f'SELECT "{cols[0]}", COUNT(*) as count FROM {TABLE_NAME} GROUP BY "{cols[0]}" ORDER BY count DESC LIMIT 10'
-        return f"SELECT * FROM {TABLE_NAME} LIMIT 10"
-    if 'revenue' in q and 'campaign' in q:
-        return f'SELECT "{campaign_col}", SUM("{revenue_col}") as total FROM {TABLE_NAME} GROUP BY "{campaign_col}" ORDER BY total DESC LIMIT 10'
-    if 'roi' in q:
-        return f'SELECT "{channel_col or group_col}", AVG("{roi_col or metric_col}") as avg_roi FROM {TABLE_NAME} GROUP BY "{channel_col or group_col}" ORDER BY avg_roi DESC LIMIT 10'
-    if 'conversion' in q:
-        return f'SELECT "{group_col}", SUM("{conversion_col or metric_col}") as total FROM {TABLE_NAME} GROUP BY "{group_col}" ORDER BY total DESC LIMIT 10'
-    return f'SELECT "{group_col}", SUM("{metric_col}") as total FROM {TABLE_NAME} GROUP BY "{group_col}" ORDER BY total DESC LIMIT 10'
+def error(status, detail):
+    return JSONResponse({"detail": detail}, status_code=status)
 
-def pick_chart(sql: str, data: list) -> str:
-    if not data:
-        return "bar"
-    if len(data) <= 5:
-        return "pie"
-    if any(k in sql.lower() for k in ['month', 'date', 'year']):
-        return "line"
-    return "bar"
 
-def basic_insight(question: str, data: list) -> str:
-    if not data:
-        return "No data found for your query."
-    top = data[0]
-    keys = list(top.keys())
-    if len(keys) >= 2:
-        label = str(top[keys[0]])
-        value = str(top[keys[1]])
-        metric = keys[1].replace('_', ' ').title()
-        return f"{label} leads with highest {metric} of {value}."
-    return f"Found {len(data)} data points."
+@app.exception_handler(RequestValidationError)
+async def bad_request(request, exc):
+    return error(422, "Check the request fields, types and lengths.")
 
-def run_simple_query(sql: str) -> list:
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        cursor.execute(sql)
-        columns = [desc[0] for desc in cursor.description]
-        rows = cursor.fetchall()
-        conn.close()
-        return [dict(zip(columns, row)) for row in rows]
-    except Exception as e:
-        raise Exception(f"Query failed: {e}")
+
+@app.exception_handler(InvalidTag)
+@app.exception_handler(sqlite3.Error)
+async def unavailable(request, exc):
+    return error(503, "Workspace storage unavailable. Contact the operator.")
+
+
+@app.exception_handler(FileNotFoundError)
+async def missing(request, exc):
+    return error(404, "Dataset or saved analysis not found.")
+
+
+@app.exception_handler(DatasetLimitExceeded)
+async def exceeded(request, exc):
+    return error(413, str(exc))
+
+
+@app.exception_handler(ValueError)
+async def invalid(request, exc):
+    if type(exc) is ValueError and exc.__traceback__:
+        return error(422, str(exc))
+    return error(422, "Check the input format.")
+
+
+def loopback(request):
+    return (request.client and request.client.host in {"127.0.0.1", "::1"}
+            and LOCAL.fullmatch(request.headers.get("host", "").lower()))
+
+
+def reject(request):
+    path = request.url.path
+    if path == "/health":
+        return
+    if not path.startswith("/api/"):
+        return error(403, "Legacy routes disabled.")
+    if request.method in {"POST", "DELETE", "PUT", "PATCH"}:
+        if request.headers.get("x-artha") != "1" or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+            return error(403, "Use the same-origin workspace.")
+        origin = request.headers.get("origin")
+        if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
+            return error(403, "Unexpected request origin.")
+    if request.method == "POST":
+        is_upload = path == "/api/datasets"
+        max_bytes = MAX_DATASET_BYTES + 8192 if is_upload else 16_384
+        length = request.headers.get("content-length", "")
+        if not re.fullmatch("[0-9]{1,9}", length) or "transfer-encoding" in request.headers:
+            return error(411, "Provide a fixed-length request.")
+        if int(length) > max_bytes:
+            return error(413, "Request too large. CSV files must fit in 1 MiB.")
+        if int(length):
+            expected = "multipart/form-data" if is_upload else "application/json"
+            if request.headers.get("content-type", "").split(";")[0].strip().lower() != expected:
+                return error(415, f"Expected {expected}.")
+
+
+@app.middleware("http")
+async def boundary(request, call_next):
+    start = time.perf_counter()
+    rid = secrets.token_hex(8)
+    response = reject(request)
+    state = request.app.state
+    if response is None:
+        if getattr(state, "pending", 0) >= 160 and request.url.path != "/health":
+            response = error(503, "Workspace busy. Try again shortly.")
+        else:
+            state.pending += 1
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                log.error(json.dumps(dict(request=rid, failure=type(exc).__name__)))
+                response = error(500, "Unexpected workspace error.")
+            finally:
+                state.pending -= 1
+    response.headers.update({
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Request-ID": rid,
+    })
+    route = request.scope.get("route")
+    log.info(json.dumps(dict(request=rid, route=getattr(route, "path", "blocked"),
+                             status=response.status_code, ms=round((time.perf_counter() - start)*1000, 1),
+                             pending=getattr(state, "pending", 0))))
+    return response
+
 
 @app.get("/health")
-async def health_check():
+def health(request: Request):
+    vault = request.app.state.vault
+    if vault:
+        with vault.connect() as db:
+            db.execute("SELECT 1 FROM key_check").fetchone()
     return {"status": "ok"}
 
-@app.get("/summary")
-async def summary_endpoint():
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        df = pd.read_sql(f"SELECT * FROM {TABLE_NAME} LIMIT 1000", conn)
-        conn.close()
-        return {
-            "rows": len(df),
-            "columns": len(df.columns),
-            "column_names": list(df.columns),
-            "data": df.to_dict(orient="records"),
-            "summary": f"Dataset with {len(df.columns)} columns"
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/upload")
-async def upload_file(file: UploadFile = File(...)):
-    """
-    Endpoint to upload a CSV dataset, detect its schema, and store it for analytics.
-    """
-    logger.info(f"Received file upload: {file.filename}")
-    if not file.filename.endswith('.csv'):
-        raise HTTPException(status_code=400, detail="Only CSV files are supported.")
-        
-    try:
-        # Pass the SpooledTemporaryFile to pandas
-        try:
-            # First try UTF-8
-            contents = await file.read()
-            df = upload_dataset(contents)
-        except UnicodeDecodeError:
-            # Reset file pointer and retry with latin1
-            file.seek(0)
-            contents = await file.read()
-            df = upload_dataset(contents, encoding="latin1")
-        
-        # Detect schema
-        schema_cols = detect_schema(df)
-        
-        # Store to SQLite
-        store_dataset(df)
-        
-        return {
-            "message": "Dataset uploaded successfully",
-            "columns": schema_cols,
-            "rows": len(df)
-        }
-    except Exception as e:
-        logger.error(f"Dataset upload failed: {e}")
-        contents = await file.read()
-        df = None
-        for enc in ['latin-1', 'cp1252', 'utf-8', 'utf-8-sig']:
-            try:
-                df = pd.read_csv(io.BytesIO(contents), encoding=enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if df is not None:
-            conn = sqlite3.connect(DB_PATH)
-            df.to_sql(TABLE_NAME, conn, if_exists='replace', index=False)
-            conn.commit()
-            conn.close()
-            return {
-                "status": "success",
-                "rows": len(df),
-                "columns": len(df.columns),
-                "column_names": list(df.columns)
-            }
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+@dataclass(frozen=True)
+class Identity:
+    vault: Vault | None
+    owner: str | None
+    user: str | None
 
-@app.post("/query", response_model=QueryResponse)
-def process_query(request: QueryRequest):
-    """
-    Endpoint to process a natural language question and return structured analytics.
-    """
-    question = request.question
-    logger.info(f"Received question: {question}")
-    
-    try:
-        if not HAS_ADVANCED_ENGINES:
-            raise Exception("Advanced engine modules not available")
-            
-        # Retrieve previous conversation context
-        context = get_context()
-        
-        # 1. Generate query using LLM
-        query_info = generate_query(question, context)
-        sql = query_info.get("sql")
-        chart = query_info.get("chart", "bar")
-        title = query_info.get("title", "Analysis Result")
-        
-        if not sql:
-            raise ValueError("No SQL generated by query engine.")
-            
-        # 2. Execute SQL
-        df = run_query(sql)
-        data = df.to_dict(orient="records")
-        
-        # Override chart type using the intelligent chart engine
-        chart = select_chart(question, df)
-        
-        # 3. Generate insight from the dataframe
-        insight = llm_generate_insight(question, df)
-        
-        # 4. Return the constructed response
-        store_query(question)
-        formatted_payload = format_response(df, chart, title, insight)
-        return QueryResponse(**formatted_payload)
-        
-    except Exception as e:
-        logger.error(f"Advanced pipeline failed: {e}. Falling back...")
-        
-        sql = smart_sql(request.question)
-        data = run_simple_query(sql)
-        chart_type = pick_chart(sql, data)
-        insight = basic_insight(request.question, data)
-        return QueryResponse(
-            chart=chart_type,
-            title=request.question,
-            data=data,
-            insight=insight,
-            suggestions=[
-                "Which channel has highest ROI?",
-                "Compare conversions by language",
-                "Show top performing campaigns",
-                "Revenue trend by month"
-            ]
-        )
+    def require(self):
+        if self.vault is None:
+            raise HTTPException(403, "Private workspaces are disabled.")
+        if not self.owner:
+            raise HTTPException(401, "Sign in to access your private workspace.")
+        return self.owner
 
-if __name__ == "__main__":
-    import uvicorn
-    # You can run this directly with `python api.py`
-    uvicorn.run("api:app", host="0.0.0.0", port=8000, reload=True)
+
+def identity(request: Request):
+    state = request.app.state
+    vault = state.vault if loopback(request) else None
+    token = request.cookies.get(COOKIE)
+    account = vault.identify(token) if vault and token else None
+    if account:
+        state.limits.charge(("owner", account[0]))
+    else:
+        state.limits.charge(("visitor", request.client.host if request.client else ""), 600)
+    return Identity(vault, *(account or (None, None)))
+
+
+User = Annotated[Identity, Depends(identity)]
+
+
+@app.get("/api/session")
+def session(auth: User):
+    return dict(user=auth.user, enabled=bool(auth.vault))
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Credentials(Input):
+    username: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,40}$")
+    password: str = Field(min_length=12, max_length=128)
+
+
+class Recover(Credentials):
+    recovery: str = Field(min_length=32, max_length=64)
+
+
+def sign_in(action, request, response, data):
+    state = request.app.state
+    if not state.vault or not loopback(request):
+        raise HTTPException(403, "Private workspaces are disabled.")
+    handle = data.username.lower()
+    state.limits.charge("identity", 360, 300)
+    state.limits.charge(("auth", handle), 10, 300)
+    if not data.password.strip():
+        raise HTTPException(422, "Choose a nonblank password.")
+    try:
+        with PASSWORD_SLOTS:
+            token, code = state.vault.authenticate(action, handle, data.password, getattr(data, 'recovery', None))
+    except InvalidCredentials:
+        raise HTTPException(401, "Account unavailable or invalid credentials.") from None
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
+                        secure=request.url.scheme == "https", samesite="strict", path="/api")
+    return dict(user=handle, enabled=True, recovery=code)
+
+
+@app.post("/api/login")
+def login(request: Request, response: Response, data: Credentials):
+    return sign_in("login", request, response, data)
+
+
+@app.post("/api/register")
+def register(request: Request, response: Response, data: Credentials):
+    return sign_in("register", request, response, data)
+
+
+@app.post("/api/recover")
+def recover(request: Request, response: Response, data: Recover):
+    return sign_in("recover", request, response, data)
+
+
+@app.post("/api/logout")
+@app.post("/api/logout-all")
+def logout(request: Request, response: Response, auth: User):
+    if auth.owner:
+        auth.vault.revoke(request.cookies[COOKIE], request.url.path.endswith("-all"))
+    response.delete_cookie(COOKIE, path="/api", httponly=True, samesite="strict")
+    return dict(user=None, enabled=bool(auth.vault))
+
+
+@app.get("/api/datasets")
+def datasets(request: Request, auth: User):
+    private = auth.vault.listing(auth.owner) if auth.owner else []
+    demos = [dict(id=key, name=label, rows=data.profile()["rows"], synthetic=True)
+             for key, (label, data) in request.app.state.examples.items()]
+    return [request.app.state.public, *demos, *private]
+
+
+def store(cache, auth, name, raw, roles=None):
+    if not 0 < len(raw) <= MAX_DATASET_BYTES:
+        raise DatasetLimitExceeded("Upload a nonempty CSV up to 1 MiB.")
+    with COMPUTE_SLOTS:
+        data = analysis.parse(raw, roles)
+    meta = auth.vault.create(auth.owner, name, data.profile()["rows"], raw, roles)
+    cache.put(auth.owner, meta["id"], data)
+    names = [col["name"] for col in data.profile()["columns"]]
+    return dict(**meta, columns=len(names), column_names=names)
+
+
+class UploadParser(MultiPartParser):
+    # The entire HTTP request is size-limited before parsing. Keep even
+    # rejected oversized files in memory, never in plaintext temp storage.
+    spool_max_size = MAX_DATASET_BYTES + 8192
+
+
+@app.post("/api/datasets", status_code=201)
+async def upload(request: Request, auth: User):
+    auth.require()
+    parser = UploadParser(request.headers, request.stream(), max_files=1, max_fields=0)
+    try:
+        form = await parser.parse()
+    except Exception:
+        raise HTTPException(400, "Choose one CSV file.") from None
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile) or not file.filename:
+            raise HTTPException(422, "Choose one CSV file.")
+        name = file.filename
+        if (not name.lower().endswith(".csv") or not name.isprintable()
+                or len(name) > 128 or "/" in name or "\\" in name):
+            raise HTTPException(422, "Use a .csv filename up to 128 characters.")
+        raw = await file.read(MAX_DATASET_BYTES + 1)
+    finally:
+        await form.close()
+    return await run_in_threadpool(store, request.app.state.cache, auth, name, raw)
+
+
+class Revision(Input):
+    roles: dict[str, str] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/datasets/{key}/revise", status_code=201)
+def revise(request: Request, auth: User, key: str, data: Revision):
+    owner = auth.require()
+    raw, meta = auth.vault.load(owner, key, cached=False)
+    name = meta["name"][:-4][:114] + " (revised).csv"
+    return store(request.app.state.cache, auth, name, raw, data.roles)
+
+
+@app.delete("/api/datasets/{key}")
+def remove(request: Request, auth: User, key: str):
+    owner = auth.require()
+    auth.vault.delete(owner, key)
+    request.app.state.cache.remove(owner, key)
+    return {"deleted": True}
+
+
+def dataset(request: Request, auth: User, key: str):
+    state = request.app.state
+    if key == "sample":
+        return state.sample
+    if key in state.examples:
+        return state.examples[key][1]
+    return state.cache.get(auth.vault, auth.require(), key)
+
+
+Data = Annotated[analysis.Dataset, Depends(dataset)]
+
+
+@app.get("/api/datasets/{key}")
+def profile(data: Data):
+    return data.profile()
+
+
+@app.get("/api/datasets/{key}/preview")
+def preview(data: Data, offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100),
+            search: str = Query("", max_length=128), missing: str | None = Query(None, max_length=96)):
+    with COMPUTE_SLOTS:
+        return data.preview(offset, limit, search, missing or None)
+
+
+class Analysis(Input):
+    question: str | None = Field(None, min_length=1, max_length=1000)
+    plan: dict | None = None
+    previous: dict | None = None
+
+
+@app.post("/api/datasets/{key}/analyze")
+def analyze(data: Data, body: Analysis):
+    with COMPUTE_SLOTS:
+        return data.analyze(body.question, body.plan, body.previous)
+
+
+class Saved(Input):
+    title: str = Field(min_length=1, max_length=160)
+    plan: dict
+
+
+@app.get("/api/datasets/{key}/saved")
+def saved(auth: User, key: str):
+    owner = auth.require()
+    return auth.vault.saved(owner, key)
+
+
+@app.post("/api/datasets/{key}/saved", status_code=201)
+def save(auth: User, key: str, data: Data, body: Saved):
+    owner = auth.require()
+    if not body.title.strip():
+        raise HTTPException(422, "Choose a title.")
+    with COMPUTE_SLOTS:
+        result = data.analyze(plan=body.plan)
+    return auth.vault.save(owner, key, body.title.strip(), result["plan"])
+
+
+@app.delete("/api/datasets/{key}/saved/{sid}")
+def forget(auth: User, key: str, sid: str):
+    owner = auth.require()
+    auth.vault.forget(owner, key, sid)
+    return {"deleted": True}
