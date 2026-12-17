@@ -1,3 +1,4 @@
+import os
 import io
 import sqlite3
 import pandas as pd
@@ -8,6 +9,8 @@ load_dotenv()
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from backend.data_engine import initialize_database, run_query
@@ -32,8 +35,24 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Marketing Analytics API")
 
+def local_dataset_access_enabled() -> bool:
+    return os.environ.get("ARTHA_DATASET_MODE") == "local-development"
+
+
+@app.middleware("http")
+async def restrict_dataset_access(request: Request, call_next):
+    if request.url.path == "/health" and request.method in {"GET", "HEAD"}:
+        return await call_next(request)
+    if (not local_dataset_access_enabled() or request.client is None
+            or request.client.host not in {"127.0.0.1", "::1"}):
+        return JSONResponse(status_code=403, content={"detail": "Dataset features are disabled."})
+    return await call_next(request)
+
+
 @app.on_event("startup")
 async def startup_event():
+    if not local_dataset_access_enabled():
+        return
     try:
         logger.info("Loading base marketing data...")
         load_base_data()

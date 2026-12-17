@@ -13,6 +13,7 @@ from backend.query_boundary import ROW_LIMIT, read_query
 
 class QueryBoundaryTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"ARTHA_DATASET_MODE": "local-development"}))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name) / "synthetic analytics.sqlite3"
@@ -58,7 +59,7 @@ class QueryBoundaryTests(unittest.TestCase):
     def test_fallback_runs_via_fastapi_with_local_fixture_only(self):
         # Construct the client without entering lifespan: no application startup
         # data ingestion, provider connection, or open of the real database.
-        client = TestClient(api.app)
+        client = TestClient(api.app, client=("127.0.0.1", 50000))
         self.addCleanup(client.close)
         with patch.object(api, "HAS_ADVANCED_ENGINES", False), \
                 patch.object(api, "DB_PATH", self.db), \
@@ -71,7 +72,7 @@ class QueryBoundaryTests(unittest.TestCase):
             self.assertEqual(response.json()["data"][0], {'Channel "Name"': "App", "avg_roi": 3.0})
 
     def test_missing_data_returns_generic_service_failure(self):
-        client = TestClient(api.app)
+        client = TestClient(api.app, client=("127.0.0.1", 50000))
         self.addCleanup(client.close)
         with patch.object(api, "HAS_ADVANCED_ENGINES", False), \
                 patch.object(api, "DB_PATH", self.db.with_name("missing.sqlite3")), \
@@ -82,7 +83,7 @@ class QueryBoundaryTests(unittest.TestCase):
         self.assertFalse(self.db.with_name("missing.sqlite3").exists())
 
     def test_advanced_fastapi_path_bounded_with_mocked_providers(self):
-        client = TestClient(api.app)
+        client = TestClient(api.app, client=("127.0.0.1", 50000))
         self.addCleanup(client.close)
         with patch.object(api, "HAS_ADVANCED_ENGINES", True), \
                 patch.object(data_engine, "DB_PATH", self.db), \
