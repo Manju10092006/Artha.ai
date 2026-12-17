@@ -1,0 +1,57 @@
+name: Workspace
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      UI: Admin-Dash-Board/Admin-Dash-Board
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Service tests and dependency checks
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python -m compileall -q backend tests tools
+          python -m unittest discover -s tests -v
+      - name: Audit and compile workspace
+        run: |
+          cd "$UI"
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm run check
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Browser checks against isolated local storage
+        run: |
+          export ARTHA_DATABASE="$RUNNER_TEMP/test.sqlite3"
+          export ARTHA_KEY_FILE="$RUNNER_TEMP/test.key"
+          ARTHA_DATASET_MODE=local-development python -m uvicorn backend.api:app --no-proxy-headers --no-access-log --host 127.0.0.1 --port 8000 &
+          api=$!
+          cd "$UI"
+          node node_modules/vite/bin/vite.js preview &
+          ui=$!
+          trap 'kill "$api" "$ui" || true' EXIT
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:4173/api/session
+          npm run e2e
+      - name: Validate sample-only release inputs
+        run: |
+          python tools/stage_public.py "$RUNNER_TEMP/sample"
+          cd "$RUNNER_TEMP/sample"
+          python -c "from backend.analysis import sample; assert sample().profile()['rows'] == 55555"
+
