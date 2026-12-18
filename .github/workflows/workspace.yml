@@ -39,14 +39,17 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser checks against isolated local storage
         run: |
-          export ARTHA_DATABASE="$RUNNER_TEMP/test.sqlite3"
-          export ARTHA_KEY_FILE="$RUNNER_TEMP/test.key"
-          ARTHA_DATASET_MODE=local-development python -m uvicorn backend.api:app --no-proxy-headers --no-access-log --host 127.0.0.1 --port 8000 &
+          mkdir "$RUNNER_TEMP"/{data,keys,backups}
+          export ARTHA_DATABASE="$RUNNER_TEMP/data/test.sqlite3"
+          export ARTHA_KEY_FILE="$RUNNER_TEMP/keys/test.key"
+          export ARTHA_BACKUP_DIR="$RUNNER_TEMP/backups"
+          python tools/package_local.py "$RUNNER_TEMP/artha.zip"
+          python -m zipfile -e "$RUNNER_TEMP/artha.zip" "$RUNNER_TEMP/kit"
+          cd "$RUNNER_TEMP/kit"
+          python -m backend.local --private --init &
           api=$!
-          cd "$UI"
-          node node_modules/vite/bin/vite.js preview &
-          ui=$!
-          trap 'kill "$api" "$ui" || true' EXIT
+          trap 'kill "$api" || true' EXIT
+          cd "$GITHUB_WORKSPACE/$UI"
           curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:4173/api/session
           npm run e2e
       - name: Validate sample-only release inputs

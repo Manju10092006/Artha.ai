@@ -8,7 +8,11 @@ The public deployment uses a bundled marketing file and synthetic education and 
 
 The built-in language parser supports a [bounded set of questions](docs/analysis.md). It requires no AI account or API key. No uploaded rows go to a model. Unsupported questions get an explanation. The calculation editor exposes the available operations. The old dashboard, Puter integrations, Express server and Streamlit code remain historical experiments outside this build.
 
-## Run locally
+## Run the compiled local edition
+
+With the Python environment installed and the nested client built using `npm ci --ignore-scripts` and `npm run build`, run `python -m backend.local` in the project root. This serves the examples and API on port 4173 in one process. See [local setup](docs/local.md) for private initialization and restart. To generate a portable archive after a clean build, run `python tools/package_local.py ../Artha-local.zip`. The destination must be new.
+
+## Run locally for development
 
 Use Python 3.13 and Node 22.14 or newer within the 22 series. From the repository root in PowerShell, start the read-only API.
 
