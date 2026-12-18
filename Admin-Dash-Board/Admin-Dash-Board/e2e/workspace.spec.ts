@@ -208,3 +208,61 @@ test("Switch public examples and rerun an in-memory bookmark", async ({
   await btn(p, "Saved").click();
   await expect(p.locator("dialog")).toContainText("No saved analyses");
 });
+test("Two private browsers isolate data, conversation, saved plans and CSV exports", async ({
+  browser,
+}) => {
+  const pages = await Promise.all([browser.newPage(), browser.newPage()]);
+  const fixtures = [
+    { name: "education.csv", csv: school, question: "Average Score by Subject", marker: "Math" },
+    { name: "inventory.csv", csv: stock, question: "Total Units by Category", marker: '"X",13' },
+  ];
+  try {
+    const ids = await Promise.all(pages.map(async (p, i) => {
+      const fixture = fixtures[i];
+      await p.goto("/");
+      await btn(p, "Import CSV").click();
+      await btn(p, "Create account").click();
+      await p.getByLabel("Username").fill("qa-" + randomUUID().slice(0, 10));
+      await p.getByLabel("Password", { exact: true }).fill(randomUUID());
+      await btn(p, "Create account").click();
+      await btn(p, "Continue").click();
+      await upload(p, fixture.name, fixture.csv);
+      await expect(p.locator(".bars")).toBeVisible();
+      const ask = p.getByRole("textbox", { name: "Ask about this dataset" });
+      await ask.fill(fixture.question);
+      await ask.press("Enter");
+      await expect(p.locator(".turn .link")).toHaveCount(1);
+      await btn(p, "Save analysis").click();
+      await p.locator("dialog").getByRole("button", { name: "Save analysis" }).click();
+      await expect(p.getByText("Analysis saved.")).toBeVisible();
+      await p.keyboard.press("Escape");
+      const entries = await (await p.request.get("/api/datasets")).json();
+      expect(entries).toHaveLength(2);
+      return entries.find((entry: {name: string}) => entry.name === fixture.name).id;
+    }));
+    for (const [i, p] of pages.entries()) {
+      const other = fixtures[1 - i];
+      await p.locator(".dataset").click();
+      await expect(p.locator("dialog")).toContainText(fixtures[i].name);
+      await expect(p.locator("dialog")).not.toContainText(other.name);
+      await p.keyboard.press("Escape");
+      await expect(p.locator("body")).not.toContainText(other.question);
+      const path = "/api/datasets/" + ids[1 - i];
+      for (const suffix of ["", "/preview", "/saved"])
+        expect((await p.request.get(path + suffix)).status()).toBe(404);
+      const response = await p.request.post(path + "/analyze", {
+        headers: { "X-Artha": "1", Origin: new URL(p.url()).origin },
+        data: { question: other.question },
+      });
+      expect(response.status()).toBe(404);
+      await btn(p, "Export").click();
+      const download = p.waitForEvent("download");
+      await btn(p, "Results · CSV").click();
+      const csv = (await (await (await download).createReadStream()).toArray()).join("");
+      expect(csv).toContain(fixtures[i].marker);
+      expect(csv).not.toContain(other.marker);
+    }
+  } finally {
+    await Promise.all(pages.map((p) => p.context().close()));
+  }
+});
