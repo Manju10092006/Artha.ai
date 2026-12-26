@@ -22,6 +22,7 @@ for (const width of widths)
     await p.keyboard.press("Enter");
     await expect(p).toHaveURL(/\/chat$/);
     await expect(p.locator(".trend")).toBeVisible();
+    await expect(btn(p, "Ask")).toBeInViewport();
     await btn(p, "Board").click();
     await expect(p.locator(".metrics")).toBeVisible();
     await layout(p);
@@ -38,6 +39,7 @@ for (const width of widths)
     await layout(p);
     await p.goto("/report");
     await expect(p.locator(".summary")).toBeVisible();
+    await expect(p.locator(".summary")).not.toContainText("\uFFFD");
     await layout(p);
     await p.locator(".brand").click();
     await expect(p.locator(".intro")).toBeVisible();

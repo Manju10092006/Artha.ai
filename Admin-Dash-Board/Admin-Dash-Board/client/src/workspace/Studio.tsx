@@ -132,7 +132,7 @@ function sections(b: Brief, s: Source, p: Profile) {
     ],
     [
       "Highlights",
-      ...b.charts.map((a) => title(a, p.columns) + " � " + a.answer),
+      ...b.charts.map((a) => title(a, p.columns) + " · " + a.answer),
       ...(b.charts.length ? [] : ["No supported grouping for this selection."]),
     ],
     [
