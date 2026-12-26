@@ -11,7 +11,8 @@ import secrets
 import sqlite3
 from threading import BoundedSemaphore, Event, Lock, Thread
 import time
-from typing import Annotated
+from typing import Annotated, Literal
+from backend import intelligence, lens, excel
 
 from cryptography.exceptions import InvalidTag
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -171,13 +172,13 @@ def reject(request):
         if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
             return error(403, "Unexpected request origin.")
     if request.method == "POST":
-        is_upload = path == "/api/datasets"
+        is_upload = path in {"/api/datasets", "/api/inspect"}
         max_bytes = MAX_DATASET_BYTES + 8192 if is_upload else 16_384
         length = request.headers.get("content-length", "")
         if not re.fullmatch("[0-9]{1,9}", length) or "transfer-encoding" in request.headers:
             return error(411, "Provide a fixed-length request.")
         if int(length) > max_bytes:
-            return error(413, "Request too large. CSV files must fit in 1 MiB.")
+            return error(413, "Request too large. Files must fit in 1 MiB.")
         if int(length):
             expected = "multipart/form-data" if is_upload else "application/json"
             if request.headers.get("content-type", "").split(";")[0].strip().lower() != expected:
@@ -324,8 +325,9 @@ def datasets(request: Request, auth: User):
 
 def store(cache, auth, name, raw, roles=None):
     if not 0 < len(raw) <= MAX_DATASET_BYTES:
-        raise DatasetLimitExceeded("Upload a nonempty CSV up to 1 MiB.")
+        raise DatasetLimitExceeded("Upload a nonempty file up to 1 MiB.")
     with COMPUTE_SLOTS:
+        raw = excel.normalize(raw,name)
         data = analysis.parse(raw, roles)
     meta = auth.vault.create(auth.owner, name, data.profile()["rows"], raw, roles)
     cache.put(auth.owner, meta["id"], data)
@@ -340,25 +342,40 @@ class UploadParser(MultiPartParser):
 
 
 @app.post("/api/datasets", status_code=201)
+@app.post("/api/inspect")
 async def upload(request: Request, auth: User):
     auth.require()
     parser = UploadParser(request.headers, request.stream(), max_files=1, max_fields=0)
     try:
         form = await parser.parse()
     except Exception:
-        raise HTTPException(400, "Choose one CSV file.") from None
+        raise HTTPException(400, "Choose one CSV or XLSX file.") from None
     try:
         file = form.get("file")
         if not isinstance(file, UploadFile) or not file.filename:
-            raise HTTPException(422, "Choose one CSV file.")
+            raise HTTPException(422, "Choose one CSV or XLSX file.")
         name = file.filename
-        if (not name.lower().endswith(".csv") or not name.isprintable()
+        if (not name.lower().endswith((".csv",".xlsx")) or not name.isprintable()
                 or len(name) > 128 or "/" in name or "\\" in name):
-            raise HTTPException(422, "Use a .csv filename up to 128 characters.")
+            raise HTTPException(422, "Use a CSV or XLSX filename up to 128 characters.")
         raw = await file.read(MAX_DATASET_BYTES + 1)
     finally:
         await form.close()
+    if request.url.path == "/api/inspect":
+        return await run_in_threadpool(inspect_table, name, raw)
     return await run_in_threadpool(store, request.app.state.cache, auth, name, raw)
+
+
+def inspect_table(name, raw):
+    with COMPUTE_SLOTS:
+        raw = excel.normalize(raw, name)
+        if len(raw)>MAX_DATASET_BYTES:
+            raise DatasetLimitExceeded("Normalized table exceeds 1 MiB.")
+        data=analysis.parse(raw)
+        p=data.profile()
+        return dict(rows=p["rows"],duplicates=p["duplicates"],
+                    columns=[dict(name=c["name"],role=c["role"],missing=c["missing"]) for c in p["columns"]],
+                    preview=[[x[:96] for x in row] for row in data.preview(limit=4)["rows"]])
 
 
 class Revision(Input):
@@ -369,7 +386,7 @@ class Revision(Input):
 def revise(request: Request, auth: User, key: str, data: Revision):
     owner = auth.require()
     raw, meta = auth.vault.load(owner, key, cached=False)
-    name = meta["name"][:-4][:114] + " (revised).csv"
+    name = Path(meta["name"]).stem[:114] + " (revised).csv"
     return store(request.app.state.cache, auth, name, raw, data.roles)
 
 
@@ -443,3 +460,69 @@ def forget(auth: User, key: str, sid: str):
     owner = auth.require()
     auth.vault.forget(owner, key, sid)
     return {"deleted": True}
+
+
+class Scope(Input):
+    filters: list[dict] = Field(default_factory=list, max_length=4)
+    measure: str | None = Field(None, max_length=96)
+
+
+class Scenario(Scope):
+    percent: float = Field(ge=-100,le=500,allow_inf_nan=False)
+    aggregation: Literal["sum","mean"] | None = None
+
+
+class Forecast(Scope):
+    calendar: str = Field(min_length=1,max_length=96)
+    grain: Literal["day","month"] = "day"
+    horizon: int = Field(default=5,ge=1,le=12)
+    aggregation: Literal["sum","mean"] | None = None
+
+
+class Dialogue(Input):
+    question: str = Field(min_length=1,max_length=512)
+    previous: dict | None = None
+    model: bool = False
+
+
+@app.post("/api/datasets/{key}/lens")
+def converse(data: Data, body: Dialogue, key: str, auth: User):
+    with COMPUTE_SLOTS:
+        response = lens.lens(data,body.question,body.previous,body.model)
+    if auth.owner and key != "sample":
+        results = response.get("results", [])
+        auth.vault.history(auth.owner,key,dict(q=body.question,
+            message=(results[-1]["answer"] if results else response.get("message",""))[:1024],
+            plan=results[-1]["plan"] if results else None))
+    return response
+
+
+@app.get("/api/datasets/{key}/history")
+def dialogue_history(auth: User, key: str):
+    owner = auth.require()
+    return auth.vault.history(owner,key)
+
+
+@app.delete("/api/datasets/{key}/history")
+def clear_history(auth: User, key: str):
+    owner = auth.require()
+    auth.vault.forget(owner,key,"lens-history")
+    return {"deleted":True}
+
+
+@app.post("/api/datasets/{key}/brief")
+def overview(data: Data, body: Scope):
+    with COMPUTE_SLOTS:
+        return intelligence.brief(data,body.filters,body.measure)
+
+
+@app.post("/api/datasets/{key}/scenario")
+def simulate(data: Data, body: Scenario):
+    with COMPUTE_SLOTS:
+        return intelligence.scenario(data,body.measure,body.percent,body.filters,body.aggregation)
+
+
+@app.post("/api/datasets/{key}/forecast")
+def project(data: Data, body: Forecast):
+    with COMPUTE_SLOTS:
+        return intelligence.forecast(data,body.measure,body.calendar,body.grain,body.horizon,body.filters,body.aggregation)

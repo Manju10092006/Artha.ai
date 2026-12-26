@@ -223,9 +223,9 @@ class Vault:
         sid = uuid4().hex
         with self.connect(True) as db:
             self.check(db, owner, key)
-            if db.execute("SELECT count(*) FROM saved WHERE owner=?", (owner,)).fetchone()[0] >= 64:
+            if db.execute("SELECT count(*) FROM saved WHERE owner=? AND id!='lens-history'", (owner,)).fetchone()[0] >= 64:
                 raise DatasetLimitExceeded("Remove a saved analysis before saving another.")
-            if db.execute("SELECT count(*) FROM saved").fetchone()[0] >= 2048:
+            if db.execute("SELECT count(*) FROM saved WHERE id!='lens-history'").fetchone()[0] >= 2048:
                 raise DatasetLimitExceeded("Service limit exceeded. Contact the operator.")
             db.execute("INSERT INTO saved VALUES(?,?,?,?)",
                        (owner, key, sid, self.seal(f"{owner}/{key}/{sid}", payload)))
@@ -235,10 +235,26 @@ class Vault:
         with self.connect() as db:
             self.check(db, owner, key)
             return [dict(id=sid, **json.loads(self.open(f"{owner}/{key}/{sid}", body))) for sid, body in
-                    db.execute("SELECT id,body FROM saved WHERE owner=? AND dataset=? ORDER BY rowid DESC",
+                    db.execute("SELECT id,body FROM saved WHERE owner=? AND dataset=? AND id!='lens-history' ORDER BY rowid DESC",
                                (owner, key))]
 
     def forget(self, owner, key, sid):
         with self.connect(True) as db:
             if not db.execute("DELETE FROM saved WHERE owner=? AND dataset=? AND id=?", (owner, key, sid)).rowcount:
                 raise FileNotFoundError
+
+    def history(self, owner, key, item=None):
+        """One bounded encrypted dialogue per immutable snapshot, rewrapped with saved plans."""
+        purpose = f"{owner}/{key}/lens-history"
+        with self.connect(item is not None) as db:
+            self.check(db, owner, key)
+            row = db.execute("SELECT body FROM saved WHERE owner=? AND dataset=? AND id='lens-history'",
+                             (owner,key)).fetchone()
+            entries = json.loads(self.open(purpose,row[0])) if row else []
+            if item is not None:
+                entries = [item, *entries][:20]
+                while len(json.dumps(entries).encode()) > 49152:
+                    entries.pop()
+                db.execute("INSERT OR REPLACE INTO saved VALUES(?,?,'lens-history',?)",
+                           (owner,key,self.seal(purpose,json.dumps(entries).encode())))
+            return entries
