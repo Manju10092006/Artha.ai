@@ -30,7 +30,7 @@ export type Profile = {
 };
 export type Filter = {
   column: string;
-  op: "eq" | "gt" | "lt" | "contains" | "missing";
+  op: "eq" | "ne" | "gt" | "lt" | "contains" | "missing";
   value: string;
 };
 export const ops = {
@@ -79,7 +79,7 @@ export const num = (
           "en-US",
           compact
             ? { notation: "compact", maximumSignificantDigits: 4 }
-            : { maximumFractionDigits: 10 },
+            : { maximumFractionDigits: Math.abs(x) < 0.001 ? 10 : 4 },
         );
   return unit === "%" ? n + "%" : unit + n;
 };

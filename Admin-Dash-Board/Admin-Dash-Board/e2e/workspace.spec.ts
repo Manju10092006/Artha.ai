@@ -12,7 +12,10 @@ async function upload(p: Page, name: string, data: string) {
   await p
     .locator("input[type=file]")
     .setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(data) });
-  await p.locator("dialog").getByRole("button", { name: "Import CSV" }).click();
+  await p
+    .locator("dialog")
+    .getByRole("button", { name: "Import file" })
+    .click();
 }
 async function check(p: Page) {
   const report = await new AxeBuilder({ page: p })
@@ -36,7 +39,7 @@ for (const width of [1440, 820, 390]) {
       const errors: string[] = [];
       p.on("pageerror", (e) => errors.push(e.message));
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      await p.goto("/");
+      await p.goto("/chat");
       await expect(p.locator("h1")).toHaveText("Total Revenue by month");
       await expect(p.locator(".coverage")).toContainText("2025-06-24");
       await p.locator(".trend").focus();
@@ -87,8 +90,8 @@ test("Local identity, saved analysis, schema revisions, dataset isolation and si
   page: p,
 }) => {
   await p.setViewportSize({ width: 1440, height: 900 });
-  await p.goto("/");
-  await btn(p, "Import CSV").click();
+  await p.goto("/chat");
+  await btn(p, "Import CSV or Excel").click();
   await btn(p, "Create account").click();
   await check(p);
   await shot(p, "account");
@@ -137,15 +140,24 @@ test("Local identity, saved analysis, schema revisions, dataset isolation and si
   await p.getByLabel("Change role in a new copy").selectOption("identifier");
   await btn(p, "Create revised dataset").click();
   await expect(p.locator(".dataset")).toContainText("revised");
-  await btn(p, "Import CSV").click();
-  await upload(p, "bad.csv", "header\n");
+  await btn(p, "Import CSV or Excel").click();
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "bad.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("header\n"),
+    });
+  await expect(btn(p, "Import file")).toBeDisabled();
   await expect(p.getByRole("alert")).toBeVisible();
   await upload(p, "stock.csv", stock);
   await expect(p.locator(".bar").first()).toContainText("X13");
   await expect(p.locator("body")).not.toContainText("Subject");
   await ask.fill("Total revenue");
   await ask.press("Enter");
-  await expect(p.getByRole("alert")).toBeVisible();
+  await expect(p.locator(".turn").last()).toContainText(
+    "Choose a precise calculation",
+  );
   await p.locator(".dataset").click();
   await p
     .locator("dialog .entry")
@@ -177,9 +189,9 @@ test("Local identity, saved analysis, schema revisions, dataset isolation and si
 test("Switch public examples and rerun an in-memory bookmark", async ({
   page: p,
 }) => {
-  await p.goto("/");
+  await p.goto("/chat");
   await expect(p.locator("h1")).toBeVisible();
-  if ((await btn(p, "Import CSV").count()) > 0) {
+  if ((await btn(p, "Import CSV or Excel").count()) > 0) {
     await expect(btn(p, "Sign in")).toBeVisible();
     return;
   }
@@ -213,33 +225,50 @@ test("Two private browsers isolate data, conversation, saved plans and CSV expor
 }) => {
   const pages = await Promise.all([browser.newPage(), browser.newPage()]);
   const fixtures = [
-    { name: "education.csv", csv: school, question: "Average Score by Subject", marker: "Math" },
-    { name: "inventory.csv", csv: stock, question: "Total Units by Category", marker: '"X",13' },
+    {
+      name: "education.csv",
+      csv: school,
+      question: "Average Score by Subject",
+      marker: "Math",
+    },
+    {
+      name: "inventory.csv",
+      csv: stock,
+      question: "Total Units by Category",
+      marker: '"X",13',
+    },
   ];
   try {
-    const ids = await Promise.all(pages.map(async (p, i) => {
-      const fixture = fixtures[i];
-      await p.goto("/");
-      await btn(p, "Import CSV").click();
-      await btn(p, "Create account").click();
-      await p.getByLabel("Username").fill("qa-" + randomUUID().slice(0, 10));
-      await p.getByLabel("Password", { exact: true }).fill(randomUUID());
-      await btn(p, "Create account").click();
-      await btn(p, "Continue").click();
-      await upload(p, fixture.name, fixture.csv);
-      await expect(p.locator(".bars")).toBeVisible();
-      const ask = p.getByRole("textbox", { name: "Ask about this dataset" });
-      await ask.fill(fixture.question);
-      await ask.press("Enter");
-      await expect(p.locator(".turn .link")).toHaveCount(1);
-      await btn(p, "Save analysis").click();
-      await p.locator("dialog").getByRole("button", { name: "Save analysis" }).click();
-      await expect(p.getByText("Analysis saved.")).toBeVisible();
-      await p.keyboard.press("Escape");
-      const entries = await (await p.request.get("/api/datasets")).json();
-      expect(entries).toHaveLength(2);
-      return entries.find((entry: {name: string}) => entry.name === fixture.name).id;
-    }));
+    const ids = await Promise.all(
+      pages.map(async (p, i) => {
+        const fixture = fixtures[i];
+        await p.goto("/chat");
+        await btn(p, "Import CSV or Excel").click();
+        await btn(p, "Create account").click();
+        await p.getByLabel("Username").fill("qa-" + randomUUID().slice(0, 10));
+        await p.getByLabel("Password", { exact: true }).fill(randomUUID());
+        await btn(p, "Create account").click();
+        await btn(p, "Continue").click();
+        await upload(p, fixture.name, fixture.csv);
+        await expect(p.locator(".bars")).toBeVisible();
+        const ask = p.getByRole("textbox", { name: "Ask about this dataset" });
+        await ask.fill(fixture.question);
+        await ask.press("Enter");
+        await expect(p.locator(".turn .link")).toHaveCount(1);
+        await btn(p, "Save analysis").click();
+        await p
+          .locator("dialog")
+          .getByRole("button", { name: "Save analysis" })
+          .click();
+        await expect(p.getByText("Analysis saved.")).toBeVisible();
+        await p.keyboard.press("Escape");
+        const entries = await (await p.request.get("/api/datasets")).json();
+        expect(entries).toHaveLength(2);
+        return entries.find(
+          (entry: { name: string }) => entry.name === fixture.name,
+        ).id;
+      }),
+    );
     for (const [i, p] of pages.entries()) {
       const other = fixtures[1 - i];
       await p.locator(".dataset").click();
@@ -258,7 +287,9 @@ test("Two private browsers isolate data, conversation, saved plans and CSV expor
       await btn(p, "Export").click();
       const download = p.waitForEvent("download");
       await btn(p, "Results · CSV").click();
-      const csv = (await (await (await download).createReadStream()).toArray()).join("");
+      const csv = (
+        await (await (await download).createReadStream()).toArray()
+      ).join("");
       expect(csv).toContain(fixtures[i].marker);
       expect(csv).not.toContain(other.marker);
     }

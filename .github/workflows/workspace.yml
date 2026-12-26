@@ -51,9 +51,18 @@ jobs:
           trap 'kill "$api" || true' EXIT
           cd "$GITHUB_WORKSPACE/$UI"
           curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:4173/api/session
-          npm run e2e
+          npm run e2e -- --grep-invert "Sample server"
+          kill "$api"
+          wait "$api" || true
+          cd "$RUNNER_TEMP/kit"
+          python -m backend.local &
+          api=$!
+          cd "$GITHUB_WORKSPACE/$UI"
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:4173/api/session
+          npm run e2e -- --grep "Sample server|Journey through|Switch public"
       - name: Validate sample-only release inputs
         run: |
           python tools/stage_public.py "$RUNNER_TEMP/sample"
+          python tools/verify_stage.py "$RUNNER_TEMP/sample"
           cd "$RUNNER_TEMP/sample"
           python -c "from backend.analysis import sample; assert sample().profile()['rows'] == 55555"

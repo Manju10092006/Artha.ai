@@ -2,6 +2,8 @@ import { Spectral } from "./Spectral";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
+  Mic,
+  History,
   ArrowUpRight,
   CornerDownRight,
   PanelRightClose,
@@ -10,7 +12,17 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { Profile, Source, Analysis, num, title } from "./api";
-export type Turn = { q: string; a?: Analysis; error?: string };
+import { Plan } from "./api";
+export type Turn = {
+  steps?: Analysis[];
+  message?: string;
+  choices?: string[];
+  proposal?: Plan;
+  canModel?: boolean;
+  q: string;
+  a?: Analysis;
+  error?: string;
+};
 export function Assistant({
   source,
   profile,
@@ -19,12 +31,16 @@ export function Assistant({
   busy,
   reset,
   collapse,
+  history,
+  review,
   revisit,
 }: {
   source: Source;
   profile: Profile;
   turns: Turn[];
-  ask: (q: string) => void;
+  ask: (q: string, model?: boolean) => void;
+  history: () => void;
+  review: (p: Plan) => void;
   busy: boolean;
   reset: () => void;
   collapse: () => void;
@@ -47,6 +63,57 @@ export function Assistant({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const [voice, notice] = useState("");
+  const speech = useRef<{ abort: () => void }>();
+  useEffect(() => () => speech.current?.abort(), []);
+  function dictate() {
+    if (speech.current) {
+      speech.current.abort();
+      return;
+    }
+    type Recognition = {
+      processLocally: boolean;
+      lang: string;
+      start: () => void;
+      abort: () => void;
+      onresult: (e: { results: { transcript: string }[][] }) => void;
+      onerror: () => void;
+      onend: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => Recognition;
+      webkitSpeechRecognition?: new () => Recognition;
+    };
+    const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Speech || !("processLocally" in Speech.prototype)) {
+      notice(
+        "On-device speech recognition is unavailable here. Type your question instead.",
+      );
+      return;
+    }
+    try {
+      const r = new Speech();
+      r.processLocally = true;
+      r.lang = "en-US";
+      r.onresult = (e) => {
+        set(e.results[0][0].transcript);
+        notice("Review the transcript before sending.");
+      };
+      r.onerror = () =>
+        notice(
+          "Check microphone access and the on-device English speech pack.",
+        );
+      r.onend = () => {
+        speech.current = undefined;
+        notice((v) => (v === "Listening on device…" ? "" : v));
+      };
+      r.start();
+      speech.current = r;
+      notice("Listening on device…");
+    } catch {
+      notice("Voice input is unavailable in this browser.");
+    }
+  }
   const send = () => {
     if (!busy && text.trim()) {
       ask(text.trim());
@@ -57,7 +124,10 @@ export function Assistant({
     <aside aria-label="Artha assistant">
       <div className="row subhead">
         <MessageSquareText />
-        <strong>Ask Artha</strong>
+        <strong>Artha Lens</strong>
+        <button onClick={history} aria-label="Conversation history">
+          <History />
+        </button>
         <button
           aria-label="New conversation"
           title="New conversation"
@@ -88,7 +158,7 @@ export function Assistant({
               {num(profile.rows)} rows and {profile.columns.length} columns.
             </p>
             <h3>Try a question</h3>
-            {profile.suggestions.slice(0, 4).map((q) => (
+            {["Full analysis", ...profile.suggestions.slice(0, 3)].map((q) => (
               <button
                 disabled={busy}
                 key={q}
@@ -101,32 +171,73 @@ export function Assistant({
             ))}
           </div>
         ) : (
-          turns.map(({ q, a, error }, i) => (
-            <div className="turn" key={i}>
-              <div className="query">{q}</div>
-              <strong>
-                <img alt="" src="/mark.svg" />
-                Artha
-              </strong>
-              {error ? (
-                <p role="alert">{error}</p>
-              ) : a ? (
-                <>
-                  <p>{a.answer}</p>
-                  <button
-                    className="link"
-                    onClick={() => revisit(a)}
-                    disabled={busy}
-                  >
-                    <CornerDownRight />
-                    {title(a, profile.columns)}
-                  </button>
-                </>
-              ) : (
-                <p>Calculating…</p>
-              )}
-            </div>
-          ))
+          turns.map(
+            (
+              { q, a, error, message, choices, steps, proposal, canModel },
+              i,
+            ) => (
+              <div className="turn" key={i}>
+                <div className="query">{q}</div>
+                <strong>
+                  <img alt="" src="/mark.svg" />
+                  Artha
+                </strong>
+                {error ? (
+                  <p role="alert">{error}</p>
+                ) : message ? (
+                  <>
+                    <p>{message}</p>
+                    {choices?.map((choice, i) => (
+                      <button
+                        className="link"
+                        key={i}
+                        onClick={() => ask(choice)}
+                      >
+                        {choice}
+                      </button>
+                    ))}
+                    {canModel && (
+                      <button className="outline" onClick={() => ask(q, true)}>
+                        Propose with local model · send question and schema
+                      </button>
+                    )}
+                    {proposal && (
+                      <button
+                        className="outline"
+                        onClick={() => review(proposal)}
+                      >
+                        Review {proposal.op} {proposal.measure}{" "}
+                        {proposal.group && " by " + proposal.group}
+                      </button>
+                    )}
+                  </>
+                ) : a ? (
+                  <>
+                    {steps?.slice(0, -1).map((step, i) => (
+                      <button
+                        className="link"
+                        key={i}
+                        onClick={() => revisit(step)}
+                      >
+                        Step {i + 1} · {step.answer}
+                      </button>
+                    ))}
+                    <p>{a.answer}</p>
+                    <button
+                      className="link"
+                      onClick={() => revisit(a)}
+                      disabled={busy}
+                    >
+                      <CornerDownRight />
+                      {title(a, profile.columns)}
+                    </button>
+                  </>
+                ) : (
+                  <p>Calculating…</p>
+                )}
+              </div>
+            ),
+          )
         )}
       </div>
       <div className="composer">
@@ -155,7 +266,14 @@ export function Assistant({
             }}
           />
           <div className="row">
-            <small title="Questions use built-in calculations. No language model is contacted.">
+            <button
+              type="button"
+              aria-label="Dictate on device"
+              onClick={dictate}
+            >
+              <Mic />
+            </button>
+            <small title="Checked plans run on the server.">
               <ShieldCheck />
               Built-in analysis
             </small>
@@ -168,7 +286,12 @@ export function Assistant({
             </button>
           </div>
         </form>
-        <small>Uses the selected dataset only.</small>
+        <small role="status">
+          {voice ||
+            (source.id !== "sample" && !source.synthetic
+              ? "Last 20 questions saved with this dataset."
+              : "Uses the selected dataset only.")}
+        </small>
       </div>
     </aside>
   );

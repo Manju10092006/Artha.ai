@@ -44,7 +44,7 @@ def _check_filter(fields, item):
     name, op, value = item.get("column"), item.get("op"), item.get("value", "")
     if not isinstance(name, str) or name not in fields:
         raise ValueError("Choose a filter column from this dataset.")
-    if op not in ("eq", "gt", "lt", "contains", "missing"):
+    if op not in ("eq", "ne", "gt", "lt", "contains", "missing"):
         raise ValueError("Choose a supported comparison.")
     if not isinstance(value, str) or len(value) > 256 or (op != "missing" and not value.strip()):
         raise ValueError("Enter a filter value up to 256 characters.")
@@ -87,6 +87,9 @@ def validate(fields, plan):
 
 def _predicate(col, rule):
     op, value = rule["op"], rule["value"]
+    if op == "ne":
+        values, match = _predicate(col, dict(rule,op="eq"))
+        return values, lambda x: x is not None and not match(x)
     if op == "missing":
         return col.values, lambda x: x is None
     if op == "contains":
@@ -203,7 +206,7 @@ def execute(fields, plan, size):
         col = fields[rule["column"]]
         values, predicate = _predicate(col, rule)
         indices = [i for i in indices if predicate(values[i])]
-        comparison = {"eq": "=", "gt": ">", "lt": "<", "contains": "contains", "missing": "is blank"}
+        comparison = {"ne": "!=", "eq": "=", "gt": ">", "lt": "<", "contains": "contains", "missing": "is blank"}
         calc += f" · {col.name} {comparison[rule['op']]} {rule['value']}".rstrip()
     matched, ungrouped, used = len(indices), 0, 0
     if not matched:

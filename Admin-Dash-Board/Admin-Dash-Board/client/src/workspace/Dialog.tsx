@@ -226,9 +226,36 @@ export function Library({
     [error, fail] = useState(""),
     [file, pick] = useState<File>(),
     [remove, confirm] = useState<Source>();
+  const [sample, preview] = useState<{
+    rows: number;
+    duplicates: number;
+    columns: { name: string; role: string; missing: number }[];
+    preview: string[][];
+    file: File;
+  }>();
+  useEffect(() => {
+    fail("");
+    preview(undefined);
+    if (!file) return;
+    if (!file.size || file.size > 1048576) {
+      fail("Choose a nonempty file up to 1 MiB.");
+      return;
+    }
+    const c = new AbortController(),
+      body = new FormData();
+    body.set("file", file);
+    api<NonNullable<typeof sample>>("/inspect", body, c.signal)
+      .then((r) => {
+        if (!c.signal.aborted) preview({ ...r, file });
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) fail(errorText(e));
+      });
+    return () => c.abort();
+  }, [file]);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || sample?.file !== file) return;
     if (file.size > 1048576 || !file.size) {
       fail("Choose a nonempty file up to 1 MiB.");
       return;
@@ -325,23 +352,92 @@ export function Library({
             </button>
           ) : (
             <form onSubmit={submit}>
-              <label>
-                UTF-8 CSV · up to 1 MiB
+              <label
+                className="drop"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (pending) return;
+                  if (e.dataTransfer.files.length !== 1) {
+                    fail("Drop one file at a time.");
+                    return;
+                  }
+                  pick(e.dataTransfer.files[0]);
+                  fail("");
+                }}
+              >
+                <UploadCloud /> Drop a CSV or Excel file here
+                <small>
+                  UTF-8 CSV or one plain XLSX worksheet · up to 1 MiB. Use
+                  values without formulas or merged cells.
+                </small>
                 <input
                   type="file"
-                  accept=".csv"
+                  accept=".csv,.xlsx"
                   disabled={pending}
-                  required
-                  onChange={(e) => pick(e.target.files?.[0])}
+                  onChange={(e) => {
+                    fail("");
+                    pick(e.target.files?.[0]);
+                  }}
                 />
               </label>
+              {file && (
+                <p>
+                  {file.name} · {Math.ceil(file.size / 1024)} KiB
+                </p>
+              )}
               <small>
                 Each import creates a separate private dataset, even when
                 filenames match.
               </small>
-              <button disabled={pending || !file} className="primary">
+              {file && !sample && !error && (
+                <p role="status">Inspecting columns…</p>
+              )}
+              {file && sample?.file === file && (
+                <div className="preflight">
+                  <strong>
+                    {num(sample.rows)} rows · {sample.columns.length} fields
+                  </strong>
+                  <p>
+                    {num(sample.columns.reduce((n, c) => n + c.missing, 0))}{" "}
+                    blank cells · {num(sample.duplicates)} repeated rows
+                  </p>
+                  <div
+                    className="tableClip"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Upload preview"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          {sample.columns.map((c) => (
+                            <th key={c.name}>
+                              {c.name}
+                              <small>{c.role}</small>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sample.preview.map((row, i) => (
+                          <tr key={i}>
+                            {row.map((v, j) => (
+                              <td key={j}>{v || "—"}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              <button
+                disabled={pending || !file || sample?.file !== file}
+                className="primary"
+              >
                 <UploadCloud />
-                {pending ? "Importing…" : "Import CSV"}
+                {pending ? "Validating…" : "Import file"}
               </button>
             </form>
           )}
