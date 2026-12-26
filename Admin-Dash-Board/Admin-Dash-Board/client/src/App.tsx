@@ -12,6 +12,7 @@ import { Library, Account } from "./workspace/Dialog";
 import { Status } from "./workspace/Inspect";
 import { Workspace } from "./workspace/Workspace";
 
+import { Home } from "./workspace/Home";
 type Modal = "account" | "datasets" | "upload" | "";
 const initial = () =>
   location.pathname === "/upload"
@@ -82,6 +83,8 @@ function Shell({
     ) ||
     sources.value?.[0];
   function choose(s: Source) {
+    if (source && source.id !== s.id && location.pathname !== "/")
+      history.replaceState({}, "", "/chat");
     select(s);
     sessionStorage.setItem("artha-source", s.id);
     close();
@@ -89,7 +92,7 @@ function Shell({
   }
   function close() {
     show("");
-    if (initial()) history.replaceState({}, "", "/");
+    if (initial()) history.replaceState({}, "", "/chat");
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -101,13 +104,36 @@ function Shell({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const [home, landing] = useState(location.pathname === "/");
+  useEffect(() => {
+    const change = () => {
+      landing(location.pathname === "/");
+      show(initial());
+      open(false);
+    };
+    window.addEventListener("popstate", change);
+    return () => window.removeEventListener("popstate", change);
+  }, []);
+  if (home)
+    return (
+      <Home
+        local={session.enabled}
+        enter={(s, upload) => {
+          if (s) choose(s);
+          history.pushState({}, "", upload ? "/upload" : "/chat");
+          window.scrollTo(0, 0);
+          landing(false);
+          show(upload ? "upload" : "");
+        }}
+      />
+    );
   return (
     <div className="app">
       <header className="top">
-        <div className="brand">
+        <a className="brand" href="/" title="Home">
           <img src="/mark.svg" alt="" />
           Artha<span>AI</span>
-        </div>
+        </a>
         <button
           className="dataset"
           onClick={() => show("datasets")}
@@ -138,11 +164,11 @@ function Shell({
         {session.enabled && (
           <button
             className="outline import"
-            aria-label="Import CSV"
+            aria-label="Import CSV or Excel"
             onClick={() => show("upload")}
           >
             <Upload />
-            <span>Import CSV</span>
+            <span>Import CSV or Excel</span>
           </button>
         )}
         <button
@@ -192,7 +218,10 @@ function Shell({
           done={(s) => {
             const upload = !!s.user && modal === "upload";
             if (upload) history.replaceState({}, "", "/upload");
-            if (!s.user) sessionStorage.removeItem("artha-source");
+            if (!s.user) {
+              sessionStorage.removeItem("artha-source");
+              history.replaceState({}, "", "/chat");
+            }
             if (!upload) close();
             refresh();
           }}

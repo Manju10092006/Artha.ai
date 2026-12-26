@@ -35,7 +35,9 @@ class LocalEditionTests(unittest.TestCase):
             self.assertEqual(c.get("/").text, "test")
             self.assertIn("frame-ancestors 'none'", c.get("/").headers["Content-Security-Policy"])
             self.assertEqual(c.get("/assets/index-test.js").status_code, 200)
-            for path in ["/assets/test.key", "/test.sqlite3", "/backend/local.py", "/upload"]:
+            self.assertEqual(c.get("/upload").text, "test")
+            self.assertEqual(c.post("/upload").status_code, 404)
+            for path in ["/assets/test.key", "/test.sqlite3", "/backend/local.py"]:
                 self.assertEqual(c.get(path).status_code, 404)
             for path in ["/", "/api/session"]:
                 self.assertEqual(c.get(path, headers={"host": "invalid.example"}).status_code, 403)

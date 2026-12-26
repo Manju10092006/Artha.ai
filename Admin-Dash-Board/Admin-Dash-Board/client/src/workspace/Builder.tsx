@@ -195,6 +195,7 @@ export function Builder({
                 }
               >
                 <option value="eq">Equals</option>
+                <option value="ne">Does not equal</option>
                 <option value="contains">Contains</option>
                 <option value="missing">Is blank</option>
                 {["date", "measure"].includes(col.role) && (

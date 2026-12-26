@@ -12,7 +12,7 @@ from backend.api import app, loopback
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "Admin-Dash-Board/Admin-Dash-Board/dist/public"
-ASSET = re.compile(r"/assets/[a-zA-Z0-9_-]+\.(js|css|woff2)")
+ASSET = re.compile(r"/assets/[a-zA-Z0-9_-]+\.(js|css|woff2?)")
 HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -54,7 +54,7 @@ def configure(private, initialize):
 
 
 def client_file(path):
-    if path == "/":
+    if path in {"/","/chat","/upload","/login","/dashboard","/dashboard/analytics","/dataset-preview","/schema","/report","/forecast","/simulate"}:
         path = "/index.html"
     if path not in {"/index.html", "/mark.svg", "/notices.txt"} and not ASSET.fullmatch(path):
         return None

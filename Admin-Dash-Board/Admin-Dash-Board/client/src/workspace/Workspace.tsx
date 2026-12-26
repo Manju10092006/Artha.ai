@@ -41,6 +41,9 @@ import { Builder } from "./Builder";
 import { Chart } from "./Chart";
 import { Assistant, Turn } from "./Assistant";
 import { Dialog } from "./Dialog";
+import { Overview, Lab, Intent, useBrief } from "./Studio";
+import { LayoutDashboard, FlaskConical, TrendingUp } from "lucide-react";
+import { Plan, useRead } from "./api";
 import { Bookmarks } from "./Saved";
 type Props = {
   profile: Profile;
@@ -57,11 +60,31 @@ type Props = {
 type Entry = { id: number; q: string; a: Analysis };
 const tabs = {
   Ledger: ChartNoAxesCombined,
+  Board: LayoutDashboard,
+  Simulate: FlaskConical,
+  Forecast: TrendingUp,
   Data: Table2,
   Schema: Network,
   Report: FileText,
 };
 type Tab = keyof typeof tabs;
+const routes: Record<Tab, string> = {
+  Ledger: "/chat",
+  Board: "/dashboard",
+  Data: "/dataset-preview",
+  Schema: "/schema",
+  Report: "/report",
+  Forecast: "/forecast",
+  Simulate: "/simulate",
+};
+function currentTab(): Tab {
+  if (location.pathname === "/dashboard/analytics") return "Board";
+  return (
+    (Object.keys(routes) as Tab[]).find(
+      (t) => routes[t] === location.pathname,
+    ) || "Ledger"
+  );
+}
 const unitFor = (a: Analysis, p: Profile) =>
   ["distinct", "count", "outliers"].includes(a.plan.op)
     ? ""
@@ -78,11 +101,9 @@ export function Workspace({
   open,
   library,
 }: Props) {
-  const [tab, view] = useState<Tab>(
-    location.pathname === "/dataset-preview" ? "Data" : "Ledger",
-  );
+  const [tab, view] = useState<Tab>(currentTab);
   const [dialog, show] = useState<
-    "save" | "saved" | "builder" | "export" | "history" | ""
+    "save" | "saved" | "dialogue" | "builder" | "export" | "history" | ""
   >("");
   const [missing, blank] = useState(""),
     [turns, log] = useState<Turn[]>([]),
@@ -100,10 +121,38 @@ export function Workspace({
     request = useRef<AbortController>();
   const entry = ledger[index],
     a = entry?.a;
-  const close = () => show("");
+  const [intent, tool] = useState<Intent>({ action: "board" }),
+    [focus, change] = useState("");
+  const filters = a?.plan.filters || [];
+  const overview = useBrief(source.id, filters, focus || undefined);
+  const stored = !!session.user && source.id !== "sample";
+  const history = useRead<{ q: string; message: string; plan?: Plan }[]>(
+    stored && dialog === "dialogue" ? path(source.id) + "/history" : "",
+  );
+  const [proposal, offer] = useState<Plan>();
+  const close = () => {
+    show("");
+    offer(undefined);
+  };
+  useEffect(() => {
+    function navigate() {
+      blank("");
+      view(currentTab());
+      close();
+      if (compact) toggle(false);
+      main.current?.scrollTo(0, 0);
+    }
+    window.addEventListener("popstate", navigate);
+    return () => window.removeEventListener("popstate", navigate);
+  }, [compact, toggle]);
+  function route(t: Tab) {
+    if (location.pathname !== routes[t])
+      window.history.pushState({}, "", routes[t]);
+    view(t);
+  }
   const go = (t: Tab) => {
     blank("");
-    view(t);
+    route(t);
     close();
     main.current?.scrollTo(0, 0);
   };
@@ -168,21 +217,67 @@ export function Workspace({
     if (compact && assistant) pane.current?.showModal();
     else pane.current?.close();
   }, [assistant, compact]);
-  async function ask(q: string) {
+  async function ask(q: string, model = false) {
     if (busy) return;
     wait(true);
     log((t) => [...t.slice(-29), { q }]);
     const c = new AbortController();
     request.current = c;
     try {
-      const result = await api<Analysis>(
-        path(source.id) + "/analyze",
-        { question: q, previous: a?.plan },
+      const response = await api<
+        {
+          results?: Analysis[];
+          message?: string;
+          choices?: string[];
+          proposal?: Plan;
+          canModel?: boolean;
+        } & Partial<Intent>
+      >(
+        path(source.id) + "/lens",
+        { question: q, previous: a?.plan, model },
         c.signal,
       );
       if (c.signal.aborted) return;
-      log((t) => [...t.slice(0, -1), { q, a: result }]);
-      add(result, q);
+      const {
+        results,
+        message,
+        choices,
+        action,
+        measure,
+        percent,
+        proposal,
+        canModel,
+      } = response;
+      log((t) => [
+        ...t.slice(0, -1),
+        {
+          q,
+          a: results?.at(-1),
+          steps: results,
+          message,
+          choices,
+          proposal,
+          canModel,
+        },
+      ]);
+      if (results)
+        results.forEach((r, i) =>
+          add(r, results.length > 1 ? "Step " + (i + 1) + " · " + q : q),
+        );
+      if (action) {
+        tool({ action, measure, percent });
+        go(
+          (
+            {
+              scenario: "Simulate",
+              forecast: "Forecast",
+              board: "Board",
+              report: "Report",
+            } as const
+          )[action],
+        );
+        if (compact) toggle(false);
+      }
       fail("");
     } catch (e) {
       if (!c.signal.aborted)
@@ -213,6 +308,15 @@ export function Workspace({
   const copilot = (
     <Assistant
       {...{ source, profile, turns, busy, ask }}
+      history={() => {
+        if (compact) toggle(false);
+        show("dialogue");
+      }}
+      review={(plan) => {
+        if (compact) toggle(false);
+        offer(plan);
+        show("builder");
+      }}
       revisit={(res) => {
         const i = ledger.findIndex((e) => e.a === res);
         i < 0 ? add(res) : reveal(i);
@@ -228,7 +332,49 @@ export function Workspace({
   const pinned = report.includes(entry);
   const content = (
     <section className="canvas" aria-label="Analysis" ref={main} tabIndex={-1}>
-      {tab === "Data" ? (
+      {tab === "Board" || tab === "Report" ? (
+        <>
+          {tab === "Board" && (
+            <button className="outline" onClick={() => show("builder")}>
+              <SlidersHorizontal />
+              Edit dashboard filters
+            </button>
+          )}
+          <Overview
+            report={tab === "Report"}
+            source={source}
+            profile={profile}
+            state={overview}
+            extra={report.map((e) => e.a)}
+            focus={focus}
+            change={change}
+            filters={filters}
+            reset={() => {
+              reset();
+            }}
+            open={(a) => add(a)}
+          />
+          {tab === "Board" ? null : (
+            <Report
+              {...{ source, profile, report, curate }}
+              back={() => go("Ledger")}
+            />
+          )}
+        </>
+      ) : tab === "Simulate" || tab === "Forecast" ? (
+        <Lab
+          key={tab + JSON.stringify(intent)}
+          id={source.id}
+          profile={profile}
+          intent={{
+            ...(intent.action === (tab === "Forecast" ? "forecast" : "scenario")
+              ? intent
+              : {}),
+            action: tab === "Forecast" ? "forecast" : "scenario",
+          }}
+          filters={filters}
+        />
+      ) : tab === "Data" ? (
         <Preview profile={profile} id={source.id} initial={missing} />
       ) : tab === "Schema" ? (
         <Schema
@@ -237,13 +383,8 @@ export function Workspace({
           choose={choose}
           preview={(column) => {
             blank(column);
-            view("Data");
+            route("Data");
           }}
-        />
-      ) : tab === "Report" ? (
-        <Report
-          {...{ source, profile, report, curate }}
-          back={() => go("Ledger")}
         />
       ) : (
         <>
@@ -322,8 +463,18 @@ export function Workspace({
                   Partial {a.partial.grain} · Data through {a.partial.last}
                 </div>
               )}
+              <div className="trust">
+                Validated calculation · {num(a.used)} of {num(a.matched)}{" "}
+                matching rows used · {num(profile.duplicates)} repeated rows
+                across the dataset
+              </div>
               <Chart a={a} unit={unitFor(a, profile)} />
               <Evidence {...{ a, source }} />
+              {overview.value && (
+                <button className="outline" onClick={() => go("Board")}>
+                  Dashboard · {overview.value.findings.length} findings
+                </button>
+              )}
             </article>
           )}
         </>
@@ -394,8 +545,14 @@ export function Workspace({
         <Builder
           {...{ profile, close }}
           id={source.id}
-          initial={a?.plan || profile.defaultPlan}
-          done={(result) => add(result)}
+          initial={proposal || a?.plan || profile.defaultPlan}
+          done={(result) => {
+            add(result);
+            if (tab === "Board") {
+              window.history.replaceState({}, "", "/dashboard");
+              view("Board");
+            }
+          }}
         />
       )}
       {(dialog === "save" || dialog === "saved") && (
@@ -409,6 +566,63 @@ export function Workspace({
           save={dialog === "save" ? a : undefined}
           done={(result) => add(result)}
         />
+      )}
+      {dialog === "dialogue" && (
+        <Dialog heading="Conversation history" close={close}>
+          <p>
+            {stored
+              ? "Last 20 questions encrypted with this private dataset."
+              : "Recent questions in this tab."}
+          </p>
+          {(stored
+            ? history.value
+            : turns
+                .slice()
+                .reverse()
+                .map((t) => ({
+                  q: t.q,
+                  message: t.message || t.a?.answer || t.error,
+                  plan: t.a?.plan,
+                }))
+          )?.map((item, i) => (
+            <div key={i} className="historyItem">
+              <strong>{item.q}</strong>
+              <p>{item.message}</p>
+              {item.plan && (
+                <button
+                  onClick={() => {
+                    offer(item.plan);
+                    show("builder");
+                  }}
+                >
+                  Review calculation
+                </button>
+              )}
+            </div>
+          ))}
+          {history.error && <p role="alert">{history.error}</p>}
+          {stored && !!history.value?.length && (
+            <button
+              className="outline"
+              onClick={async () => {
+                try {
+                  await api(
+                    path(source.id) + "/history",
+                    undefined,
+                    undefined,
+                    "DELETE",
+                  );
+                  log([]);
+                  close();
+                } catch {
+                  history.retry();
+                }
+              }}
+            >
+              Clear saved conversation
+            </button>
+          )}
+        </Dialog>
       )}
       {dialog === "history" && (
         <Dialog heading="Evidence ledger" close={close}>
