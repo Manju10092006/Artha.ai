@@ -17,10 +17,11 @@ def package(destination):
                     if file.is_file():
                         base = UI.relative_to(ROOT) if name == "public" else Path(name)
                         kit.write(file, base / file.relative_to(release / name))
-            kit.write(release / "requirements.txt", "requirements.txt")
+            kit.writestr("requirements.txt", (ROOT / "requirements.txt").read_text().split("# Regression")[0])
             kit.write(ROOT / "backend/local.py", "backend/local.py")
             kit.write(ROOT / "docs/local.md", "START-HERE.md")
-            kit.write(ROOT / "docs/operations.md", "operations.md")
+            for name in ("operations.md", "recovery.md", "parity.md"):
+                kit.write(ROOT / "docs" / name, name)
 
 
 if __name__ == "__main__":

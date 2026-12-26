@@ -26,7 +26,7 @@ $env:ARTHA_BACKUP_DIR = 'F:\ArthaBackups\workspace-v1'
 .\.venv\Scripts\python -m backend.local --private --init
 ```
 
-Use **--init** only once for a new installation. The key and database must be absent and the backup directory empty. Click Import CSV, create a local account, keep the recovery code safe and choose a UTF-8 CSV of up to 1 MiB. Private mode includes the marketing example and your own datasets. The two synthetic examples are in sample mode.
+Use **--init** only once for a new installation. The key and database must be absent and the backup directory empty. Click Import your data, create a local account, keep the recovery code safe and choose a UTF-8 CSV or a plain single-sheet XLSX of up to 1 MiB. Review the first rows and field types, then click Import file. XLSX imports store a normalized table. Keep originals separately. The last 20 private questions can be reopened in Lens history. See recovery.md for supported operations and limitations. Private mode includes the marketing example and your own datasets. The two synthetic examples are in sample mode.
 
 ## Restart and recover
 
