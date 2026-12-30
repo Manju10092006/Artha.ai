@@ -178,7 +178,7 @@ function sections(b: Brief, s: Source, p: Profile) {
     ],
     [
       "Method",
-      "All results use the selected filters. Outliers use inclusive quartiles and 1.5 × IQR with at least eight observations. Rankings are descriptive.",
+      "The executive summary and overview charts use the selected filters. Pinned calculations retain their original filters, which can differ from this overview. Outliers use inclusive quartiles and 1.5 × IQR with at least eight observations. Rankings are descriptive.",
     ],
   ];
 }
@@ -212,7 +212,10 @@ function exportBrief(b: Brief, s: Source, p: Profile, extra: Analysis[]) {
   }
   for (const [i, a] of [...b.charts, ...extra].entries()) {
     append("h3", (i >= b.charts.length ? "Pinned • " : "") + a.title);
-    append("p", a.calculation + " · " + num(a.used) + " observations");
+    append("p", a.calculation + " · " + num(a.used) + " of " + num(a.matched) + " matching rows used");
+    if (i >= b.charts.length) {
+      append("p", "Pinned calculation scope: " + scope({ ...b, filters: a.plan.filters }));
+    }
     const table = append("table", ""),
       head = append("tr", "", table);
     append("th", a.plan.group || "Calculation", head);

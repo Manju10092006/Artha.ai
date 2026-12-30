@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import re
 from statistics import median, quantiles
 from time import monotonic
@@ -151,9 +151,14 @@ def _aggregate(op, values):
         return len(set(values))
     if not values:
         return None
-    if op == "mean":
-        return Decimal(sum(values)) / len(values)
-    return {"sum": sum, "min": min, "max": max, "median": median}[op](values)
+    # Bounded cells have at most 15 significant digits and 10 fractional
+    # places; 100,000 rows can need up to 30 digits before cancellation.
+    # A private 40-digit context also leaves guard digits for means.
+    with localcontext() as ctx:
+        ctx.prec = 40
+        if op == "mean":
+            return Decimal(sum(values)) / len(values)
+        return {"sum": sum, "min": min, "max": max, "median": median}[op](values)
 
 
 def _fmt(value, unit):

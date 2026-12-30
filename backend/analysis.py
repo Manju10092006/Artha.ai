@@ -12,7 +12,7 @@ import re
 from threading import Lock
 from types import MappingProxyType
 
-from .analytical_plan import execute, number, validate
+from .analytical_plan import _aggregate, execute, number, validate
 from .question import defaults, plan_question
 
 
@@ -30,6 +30,10 @@ _LOCAL_DATE = re.compile(r"([0-9]{1,2})([-/])([0-9]{1,2})\2([0-9]{4})")
 def _read_csv(raw):
     if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_BYTES:
         raise ValueError("Choose a non-empty CSV up to 8 MiB.")
+    # Filenames are not format evidence: an ASCII PDF can look like a one-column CSV.
+    # Do not manufacture rows from PDF objects or pretend OCR/table extraction exists.
+    if re.match(rb"%PDF-[0-9]+\.[0-9]+(?:\r\n|\r|\n|$)", raw.removeprefix(b"\xef\xbb\xbf")):
+        raise ValueError("PDF import is not supported. Export the verified table as CSV or XLSX.")
     if b"\x00" in raw:
         raise ValueError("Binary data found. Save as UTF-8 CSV.")
     try:
@@ -128,7 +132,7 @@ class Column:
         if self.role == "measure":
             present = [v for v in self.values if v is not None]
             profile.update(min=float(min(present)), max=float(max(present)),
-                           mean=float(sum(present) / len(present)), unit=self.unit)
+                           mean=float(_aggregate("mean", present)), unit=self.unit)
         return profile
 
 

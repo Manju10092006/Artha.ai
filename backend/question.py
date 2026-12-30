@@ -186,6 +186,15 @@ def _group(fields, text):
     return dict(group=_resolve(fields, text))
 
 
+
+def _split_unquoted(pattern, text):
+    """Split grammar separators only outside double-quoted literal headers."""
+    if text.count('"') % 2:
+        raise ValueError("Close quoted column names with a double quote.")
+    # CSV-style doubled quotes preserve parity; at most 512 input characters.
+    return re.split(pattern + r'(?=(?:[^"]*"[^"]*")*[^"]*$)', text, flags=re.I)
+
+
 def plan_question(fields, question, previous):
     if not isinstance(question, str) or not question.strip() or len(question) > 512:
         raise ValueError("Ask a question up to 512 characters.")
@@ -195,7 +204,7 @@ def plan_question(fields, question, previous):
     q = re.sub(r"^(?:please )?(?:show me|show|calculate|what is|what's|give me|find|compare|plot|graph)"
                r" (?:the )?", "", q, flags=re.I)
     q = re.sub(r"^(?:now |and )", "", q, flags=re.I)
-    conditions = re.split(r"\s+where\s+", " " + q, flags=re.I)
+    conditions = _split_unquoted(r"\s+where\s+", " " + q)
     if len(conditions) > 2:
         raise ValueError("Use one where clause.")
     q = conditions[0].strip()
@@ -223,7 +232,7 @@ def plan_question(fields, question, previous):
             order = "desc" if winner[2].lower() in ("highest", "most") else "asc"
             plan = dict(**_metric(fields, winner[3]), **_group(fields, winner[1]), sort=order, limit=1)
         elif rank:
-            parts = re.split(r" by ", rank[3], flags=re.I)
+            parts = _split_unquoted(r" by ", rank[3])
             if len(parts) != 2:
                 raise ValueError("Use top N [groups] by [measure].")
             plan = dict(**_metric(fields, parts[1]), **_group(fields, parts[0]),
@@ -234,7 +243,7 @@ def plan_question(fields, question, previous):
             interval = re.fullmatch(r"(monthly|daily|yearly|annual) (.+)", q, re.I)
             if interval:
                 q = f"{interval[2]} by {_GRAINS[interval[1].lower()]}"
-            parts = re.split(r" (?:by|per|for each) ", q, flags=re.I)
+            parts = _split_unquoted(r" (?:by|per|for each) ", q)
             if len(parts) > 2:
                 raise ValueError(_HELP)
             plan = _metric(fields, parts[0])

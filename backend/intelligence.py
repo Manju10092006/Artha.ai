@@ -6,9 +6,9 @@ from statistics import median
 from functools import lru_cache
 from copy import deepcopy
 from backend.analysis import _PublicSample, sample
-from math import sqrt, fsum
+from math import sqrt
 from statistics import stdev, mean
-from backend.analytical_plan import validate, _predicate, _fmt
+from backend.analytical_plan import validate, _predicate, _fmt, _aggregate
 from backend.question import _preferred
 
 
@@ -184,7 +184,7 @@ def forecast(data, name, calendar, grain, horizon, filters, aggregation):
             continue
         dt = date.fromisoformat(d.values[i])
         k = dt.toordinal() if grain == "day" else 12 * dt.year + dt.month - 1
-        groups[k].append(float(c.values[i]))
+        groups[k].append(c.values[i])
     keys = sorted(groups)
     if len(keys) < 12 or len(keys) > 5000 or keys[-1] - keys[0] + 1 != len(keys):
         raise ValueError(
@@ -207,9 +207,12 @@ def forecast(data, name, calendar, grain, horizon, filters, aggregation):
         if last_size < typical / 2
         else ""
     )
-    values = [(fsum if op == "sum" else mean)(groups[k]) for k in keys]
-    if any(abs(x) > 2**53 - 1 for x in values):
+    # Match the ledger's exact integer/Decimal aggregation before converting
+    # period totals to floating point for the statistical model.
+    totals = [_aggregate("sum" if op == "sum" else "mean", groups[k]) for k in keys]
+    if any(abs(x) > 2**53 - 1 for x in totals):
         raise ValueError("Rescale the series before forecasting.")
+    values = [float(x) for x in totals]
     # Select on earlier rolling origins. Reserve the final quarter for one-step evaluation.
     cut = len(values) - min(24, len(values) // 4)
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, ReactNode, FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, ReactNode, FormEvent } from "react";
 import {
   X,
   LockKeyhole,
@@ -222,6 +222,11 @@ export function Library({
   signIn: () => void;
   refresh: () => void;
 }) {
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [pending, busy] = useState(false),
     [error, fail] = useState(""),
     [file, pick] = useState<File>(),
@@ -265,12 +270,14 @@ export function Library({
     busy(true);
     fail("");
     try {
-      choose(await api<Source>("/datasets", body));
+      const created = await api<Source>("/datasets", body);
+      if (!mounted.current) return;
+      choose(created);
       refresh();
     } catch (e) {
-      fail(errorText(e));
+      if (mounted.current) fail(errorText(e));
     } finally {
-      busy(false);
+      if (mounted.current) busy(false);
     }
   }
   async function destroy() {
