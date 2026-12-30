@@ -143,7 +143,7 @@ def _build_column(name, raw, role):
     parsed = None
     if role is None:
         separated = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name)
-        if _IDENTIFIER.search(separated) or any(re.fullmatch(r"0[0-9]+", v) for v in unique):
+        if _IDENTIFIER.search(separated) or re.fullmatch(r"\s*(?:s|sr)\s*\.?\s*no\.?\s*", name, re.I) or any(re.fullmatch(r"0[0-9]+", v) for v in unique):
             role = "identifier"
     if role in (None, "date"):
         parsed = _parse_dates(unique)

@@ -67,7 +67,14 @@ class Ingestion(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.analyze(f"sum {name}")
         json.dumps(d.profile(), allow_nan=False)
-
+    def test_serial_abbreviations_and_measure_override(self):
+        for header in ("S. No.", "S No", "Sr. No.", "sno"):
+            d = parse((header + ",Name\n1,A\n2,B\n").encode())
+            self.assertEqual(d.profile()["columns"][0]["role"], "identifier")
+            self.assertFalse(any(c["role"] == "measure" for c in d.profile()["columns"]))
+            self.assertEqual(parse((header + "\n1\n2\n").encode(), {header: "measure"}).profile()["columns"][0]["role"], "measure")
+        self.assertEqual(parse(b"No. of items\n1\n2\n").profile()["columns"][0]["role"], "measure")
+        
     def test_dates_require_valid_unambiguous_interpretation(self):
         for row, expected in [("13/02/2024", "date"), ("03/02/2024", "category"),
                               ("09/19/2024", "date"), ("31/02/2024", "category")]:
@@ -115,6 +122,13 @@ class Computation(unittest.TestCase):
         self.assertEqual(values(result), [("A", 2), ("B", 1), ("C", None)])
         self.assertEqual((result["matched"], result["used"]), (20, 18))
         self.assertIn("lower fence -5%, upper fence 35%", " ".join(result["notes"]))
+        notes = " ".join(result["notes"])
+        self.assertIn("A: 1 below the lower fence; 1 above the upper fence.", notes)
+        self.assertIn("A: lowest flagged value -10%.", notes)
+        self.assertIn("A: highest flagged value 45%.", notes)
+        self.assertIn("B: 0 below the lower fence; 1 above the upper fence.", notes)
+        self.assertNotIn("B: lowest flagged value", notes)
+        self.assertIn("B: highest flagged value 7%.", notes)
         result = data.analyze("outliers in Rate where Group = A")
         self.assertIn("2 of 9", result["answer"])
         self.assertEqual(result["plan"]["op"], "outliers")

@@ -149,7 +149,7 @@ function Bars({ a, unit }: { a: Analysis; unit: string }) {
             />
             <b style={{ left: ratio(-min) + "%" }} />
           </div>
-          <strong>{num(value, unit)}</strong>
+          <strong>{value===null?"No value":num(value, unit)}</strong>
         </div>
       ))}
     </div>
@@ -200,6 +200,7 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
     floor = rect.height - 34;
   const x = (i: number) => left + ((right - left) * i) / (values.length - 1);
   const y = (v: number) => floor - ((v - min) / (max - min)) * (floor - 14);
+  const lastPartial = a.partial?.last.startsWith(a.points[values.length-1].label);
   const line = values
     .map((v, i) => (i === 0 ? "M" : "L") + x(i) + " " + y(v))
     .join(" ");
@@ -257,8 +258,8 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
       <svg width="100%" height="100%" aria-hidden="true">
         <defs>
           <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor="#a491d0" stopOpacity=".52" />
-            <stop offset="1" stopColor="#a491d0" stopOpacity=".015" />
+            <stop stopColor="#62a9fa" stopOpacity=".32" />
+            <stop offset="1" stopColor="#62a9fa" stopOpacity=".015" />
           </linearGradient>
         </defs>
         {ticks.map((t, i) => (
@@ -278,12 +279,14 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
           fill={"url(#" + fill + ")"}
         />
         <path
-          d={line}
-          stroke="#4a405f"
+          d={lastPartial ? line.slice(0,line.lastIndexOf("L")) : line}
+          stroke="#1755b6"
           fill="none"
           strokeWidth="2.7"
           strokeLinejoin="round"
         />
+        {lastPartial && <line x1={x(values.length-2)} y1={y(values[values.length-2])}
+          x2={right} y2={y(values[values.length-1])} stroke="#1755b6" strokeWidth="2.7" strokeDasharray="5 5"/>}
         {values.map((v, i) => (
           <g key={i}>
             {(values.length < 25 || i === cursor) && (
@@ -291,7 +294,7 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
                 cx={x(i)}
                 cy={y(v)}
                 r={i === cursor ? 5 : 3.3}
-                fill="#4a405f"
+                fill="#1755b6"
                 stroke="white"
                 strokeWidth="1.5"
               />
@@ -300,7 +303,7 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
               i === values.length - 1 ||
               i === 0) && (
               <text x={x(i)} y={floor + 25} textAnchor="middle">
-                {period(a.points[i].label)}
+                {period(a.points[i].label)}{lastPartial && i===values.length-1?"*":""}
               </text>
             )}
           </g>
@@ -308,7 +311,7 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
         {cursor !== null && (
           <path
             d={"M" + x(cursor) + " 0V" + floor}
-            stroke="#4a405f"
+            stroke="#1755b6"
             strokeDasharray="3 4"
           />
         )}
@@ -325,7 +328,7 @@ function Trend({ a, unit }: { a: Analysis; unit: string }) {
                   : y(values[cursor]) - 77,
             }}
           >
-            {period(active.label)}
+            {period(active.label)}{a.partial?.last.startsWith(active.label)?" (partial)":""}
             <strong>{num(active.value, unit)}</strong>
           </div>
         )}

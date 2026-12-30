@@ -22,11 +22,11 @@ export const Spectral = memo(function Spectral({
             "#f3f2fa",
             "#a9accc",
             "#f9faff",
-            "#957bbd",
-            "#ebe3fa",
+            "#3679cd",
+            "#c7e8fe",
             "#bccadd",
             "#fbfaff",
-            "#9a91ac",
+            "#5f7ea7",
             "#e2d8f1",
           ].map((c, i) => (
             <stop key={i} offset={i / 8} stopColor={c} />

@@ -7,7 +7,7 @@ def examples():
     school = ["Student,Subject,Score,Attendance"]
     for i in range(24):
         for j, subject in enumerate(["Mathematics", "Science", "History", "Literature"]):
-            score = 55 + (i * 11 + j * 7) % 40
+            score = 48 + (i * 11 + j * 7) % 30 + (0, 5, 10, 15)[j]
             attendance = 79 + (i * 13 + j) % 22
             mark = "" if i == 8 and j == 2 else str(score)
             school.append(f"S{i + 1:02},{subject},{mark},{attendance}%")

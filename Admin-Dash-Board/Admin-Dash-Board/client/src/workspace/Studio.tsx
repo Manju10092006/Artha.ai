@@ -94,7 +94,7 @@ export function useBrief(id: string, filters: Filter[], measure?: string) {
   return usePost<Brief>(id, "brief", { filters, measure });
 }
 type BriefState = ReturnType<typeof useBrief>;
-const scope = (b: Brief) =>
+export const scope = (b: Pick<Brief, "filters">) =>
   b.filters
     .map((f) =>
       [
@@ -136,7 +136,7 @@ function sections(b: Brief, s: Source, p: Profile) {
       ...(b.charts.length ? [] : ["No supported grouping for this selection."]),
     ],
     [
-      "Performance comparisons",
+      "Group comparisons",
       top?.text || "No distinct leader in the displayed ranked groups.",
     ],
     [
@@ -173,7 +173,7 @@ function sections(b: Brief, s: Source, p: Profile) {
           ]
         : []),
       top
-        ? "Compare group sizes and measurement coverage before attributing the observed gap to performance."
+        ? "Compare group sizes and measurement coverage before attributing the observed gap to a cause."
         : "Check the reporting population and definitions before comparing periods.",
     ],
     [
@@ -388,7 +388,7 @@ export function Overview({
               <Chart a={a} unit={unit(a, p)} />
               <p>{a.answer}</p>
               {a.partial && (
-                <small>Partial period through {a.partial.last}</small>
+                <small>* Partial period through {a.partial.last}</small>
               )}
             </article>
           ))}

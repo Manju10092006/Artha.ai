@@ -149,15 +149,13 @@ export function Assistant({
           <div className="hello">
             <Spectral profile={profile} />
             <h2>
-              What would you like
-              <br />
-              to explore?
+              What would you like to measure?
             </h2>
             <p>
-              I can analyze <strong>{source.name}</strong> across{" "}
+              Ask about <strong>{source.name}</strong> using{" "}
               {num(profile.rows)} rows and {profile.columns.length} columns.
             </p>
-            <h3>Try a question</h3>
+            <h3>Start with a calculation</h3>
             {["Full analysis", ...profile.suggestions.slice(0, 3)].map((q) => (
               <button
                 disabled={busy}
@@ -176,7 +174,7 @@ export function Assistant({
               { q, a, error, message, choices, steps, proposal, canModel },
               i,
             ) => (
-              <div className="turn" key={i}>
+              <div className="turn" key={i} id={`turn-${i}`}>
                 <div className="query">{q}</div>
                 <strong>
                   <img alt="" src="/mark.svg" />

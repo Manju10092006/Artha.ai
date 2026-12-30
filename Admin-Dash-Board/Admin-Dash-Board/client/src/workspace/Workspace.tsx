@@ -41,7 +41,7 @@ import { Builder } from "./Builder";
 import { Chart } from "./Chart";
 import { Assistant, Turn } from "./Assistant";
 import { Dialog } from "./Dialog";
-import { Overview, Lab, Intent, useBrief } from "./Studio";
+import { Overview, Lab, Intent, useBrief, scope } from "./Studio";
 import { LayoutDashboard, FlaskConical, TrendingUp } from "lucide-react";
 import { Plan, useRead } from "./api";
 import { Bookmarks } from "./Saved";
@@ -59,7 +59,8 @@ type Props = {
 };
 type Entry = { id: number; q: string; a: Analysis };
 const tabs = {
-  Ledger: ChartNoAxesCombined,
+  Ask: MessageSquareText,
+    Ledger: ChartNoAxesCombined,
   Board: LayoutDashboard,
   Simulate: FlaskConical,
   Forecast: TrendingUp,
@@ -69,7 +70,8 @@ const tabs = {
 };
 type Tab = keyof typeof tabs;
 const routes: Record<Tab, string> = {
-  Ledger: "/chat",
+  Ask: "/chat",
+  Ledger: "/ledger",
   Board: "/dashboard",
   Data: "/dataset-preview",
   Schema: "/schema",
@@ -161,14 +163,14 @@ export function Workspace({
     select(i);
     if (compact) toggle(false);
   };
-  function add(result: Analysis, q = "") {
+  function add(result: Analysis, q = "", open = true) {
     const item = {
       id: ++sequence.current,
       a: result,
       q: q || title(result, profile.columns),
     };
     record((prev) => [item, ...prev.slice(0, 49)]);
-    reveal(0);
+    if (open) reveal(0); else select(0);
   }
   const reset = useCallback(() => {
     const controller = new AbortController();
@@ -262,7 +264,7 @@ export function Workspace({
       ]);
       if (results)
         results.forEach((r, i) =>
-          add(r, results.length > 1 ? "Step " + (i + 1) + " · " + q : q),
+          add(r, results.length > 1 ? "Step " + (i + 1) + " · " + q : q, false),
         );
       if (action) {
         tool({ action, measure, percent });
@@ -460,7 +462,7 @@ export function Workspace({
               </div>
               {a.partial && (
                 <div className="coverage">
-                  Partial {a.partial.grain} · Data through {a.partial.last}
+                  * Partial {a.partial.grain} · Data through {a.partial.last}
                 </div>
               )}
               <div className="trust">
@@ -499,48 +501,13 @@ export function Workspace({
           <FolderOpen />
           Saved
         </button>
-        <div className="spacer" />
-        <button
-          className="askToggle"
-          onClick={() => toggle(!assistant)}
-          aria-pressed={assistant}
-        >
-          <MessageSquareText />
-          Ask
-        </button>
-      </nav>
+        <div className="sideHistory"><div className="sideHistoryHead"><span>Current conversation</span><button type="button" onClick={() => show("dialogue")}>History</button></div>{turns.length ? turns.slice(0, 1).map((turn, i) => <button type="button" className="sideQuestion" key={i} title={turn.q} onClick={() => { go("Ask"); requestAnimationFrame(() => document.getElementById(`turn-${i}`)?.scrollIntoView({ block: "start" })); }}>{turn.q}</button>) : <p>Start a conversation to see it here.</p>}</div>
+        </nav>
       <PanelGroup direction="horizontal" autoSaveId={undefined}>
         <Panel id="analysis" order={1} minSize={54}>
-          {content}
+           {tab === "Ask" ? copilot : content}
         </Panel>
-        {!compact && assistant && (
-          <>
-            <PanelResizeHandle
-              aria-label="Resize assistant"
-              className="handle"
-            />
-            <Panel
-              order={2}
-              id="assistant"
-              defaultSize={29}
-              minSize={24}
-              maxSize={44}
-            >
-              {copilot}
-            </Panel>
-          </>
-        )}
-      </PanelGroup>
-      {compact && (
-        <dialog
-          className="mobile"
-          ref={pane}
-          aria-label="Ask Artha"
-          onCancel={() => toggle(false)}
-        >
-          {assistant && copilot}
-        </dialog>
-      )}
+        </PanelGroup>
       {dialog === "builder" && (
         <Builder
           {...{ profile, close }}
@@ -828,6 +795,7 @@ function Report({
               </button>
             </div>
             <p>{a.calculation}</p>
+            <p className="pinScope">Pinned calculation scope: {scope({filters:a.plan.filters})} · {num(a.used)} of {num(a.matched)} matching rows used</p>
             {a.partial && <p>{a.notes[0]}</p>}
             <Chart a={a} unit={unitFor(a, profile)} />
             <Evidence {...{ a, source }} />

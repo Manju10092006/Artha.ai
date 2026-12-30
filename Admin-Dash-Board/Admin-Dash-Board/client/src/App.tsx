@@ -191,12 +191,7 @@ function Shell({
             </>
           )}
         </button>
-        {!assistant && (
-          <button aria-label="Open assistant" onClick={() => toggle(true)}>
-            <PanelRightOpen />
-          </button>
-        )}
-      </header>
+    </header>
       {source ? (
         <Document
           key={source.id}

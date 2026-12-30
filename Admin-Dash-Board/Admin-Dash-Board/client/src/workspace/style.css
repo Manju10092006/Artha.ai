@@ -4,9 +4,9 @@
 :root {
   --ink: #2a2438;
   --soft: #625f72;
-  --mist: #ebe6f6;
-  --white: #f8f8fc;
-  --rule: #dddde7;
+  --mist: #e4efff;
+  --white: #f6f9fd;
+  --rule: #d8e0eb;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --gutter: clamp(22px, 3.25vw, 62px);
   font:
@@ -79,7 +79,7 @@ button svg,
   vertical-align: middle;
 }
 :focus-visible {
-  outline: 3px solid #7358a6;
+  outline: 3px solid #185bbb;
   outline-offset: 2px;
 }
 .primary,
@@ -141,7 +141,7 @@ h2 {
 }
 p {
   line-height: 1.6;
-  color: #534f60;
+  color: #394d65;
   font-size: 14px;
 }
 strong {
@@ -273,9 +273,9 @@ nav button svg {
   height: 20px;
 }
 nav button[aria-current] {
-  background: #e4def1;
-  color: #302444;
-  box-shadow: inset 0 0 0 1px #d9d2e8;
+  background: #dfedff;
+  color: #0f469b;
+  box-shadow: inset 0 0 0 1px #c7dcfc;
   font-weight: 630;
 }
 nav b {
@@ -292,7 +292,7 @@ nav b {
   height: 100%;
   overflow: auto;
   scrollbar-width: thin;
-  padding: 25px var(--gutter) 54px;
+  padding: 22px var(--gutter) 62px;scroll-padding-block:24px;
 }
 .topActions {
   margin-bottom: 23px;
@@ -303,7 +303,7 @@ h3 {
   font-size: 11px;
   letter-spacing: 0.085em;
   text-transform: uppercase;
-  color: #595369;
+  color: #415775;
   font-weight: 570;
 }
 .eyebrow {
@@ -338,16 +338,16 @@ h3 {
   margin-bottom: 9px;
 }
 .formula {
-  margin: 23px 0 0;
+  margin: 18px 0 0;
   padding: 9px 12px 9px 9px;
-  background: #f7f6fb;
-  border: 1px solid #e0dfe9;
+  background: #f4f8fd;
+  border: 1px solid #d9e3ef;
   gap: 16px;
   border-radius: 9px;
 }
 .formula code {
   font-size: 12.5px;
-  color: #50485e;
+  color: #26456b;
 }
 .edit {
   font-size: 12px;
@@ -367,7 +367,7 @@ h3 {
   width: 15px;
   height: 3px;
   flex: none;
-  background: #4a405f;
+  background: #1755b6;
   position: relative;
   border-radius: 4px;
 }
@@ -375,7 +375,7 @@ h3 {
   content: "";
   width: 6px;
   height: 6px;
-  background: #4a405f;
+  background: #1755b6;
   position: absolute;
   left: 4px;
   top: -1.5px;
@@ -414,9 +414,9 @@ h3 {
 }
 .trend text {
   font:
-    11.5px "Inter Variable",
+    12px "IBM Plex Sans",
     sans-serif;
-  fill: #5f5a6d;
+  fill: #3b5271;
 }
 .tip {
   position: absolute;
@@ -456,13 +456,13 @@ h3 {
   height: 100%;
   max-height: 30px;
   min-height: 14px;
-  background: #f7f6fb;
+  background: #f4f8fd;
 }
 .bar i,
 .bar b {
   position: absolute;
   height: 100%;
-  background: #776791;
+  background: #2869bb;
   border-radius: 2px;
 }
 .bar b {
@@ -485,10 +485,10 @@ h3 {
 .evidence h2 svg {
   width: 20px;
   height: 20px;
-  color: #665780;
+  color: #205da8;
 }
 .evidence p {
-  color: #383447;
+  color: #20354e;font-size:15px;
   max-width: 80ch;
 }
 .evidence small {
@@ -500,7 +500,7 @@ details {
 }
 summary {
   font-weight: 550;
-  color: #544769;
+  color: #244978;
 }
 details p,
 details code {
@@ -559,7 +559,7 @@ aside {
   margin: 0 -2vw 23px;
   height: clamp(95px, 15vh, 178px);
   background:
-    radial-gradient(ellipse at 66% 50%, #e8e1f6, transparent 67%),
+    radial-gradient(ellipse at 66% 50%, #d8eafe, transparent 67%),
     radial-gradient(#d9d7e4 0.7px, transparent 0.9px) 0 0 / 12px 12px;
   mask-image: linear-gradient(transparent, #000 10%, #000 90%, transparent);
 }
@@ -571,7 +571,7 @@ aside {
 }
 .hello p {
   margin-top: 12px;
-  font-size: 13.5px;
+  font-size: 15px;
 }
 .hello h3 {
   margin: 27px 0 9px;
@@ -581,20 +581,20 @@ aside {
   border-radius: 0;
   display: flex;
   text-align: left;
-  padding: 12px 1px;
+  padding: 12px 1px;font-size:14px;
   justify-content: space-between;
   width: 100%;
   font-weight: 480;
 }
 .suggest svg {
-  color: #665880;
+  color: #205da8;
 }
 .composer {
   flex: none;
   padding: 12px 18px 14px;
 }
 .composer form {
-  border: 1px solid #cbc4de;
+  border: 1px solid #bdcfe7;
   padding: 13px;
   border-radius: 14px;
   gap: 7px;
@@ -604,7 +604,7 @@ aside {
     0 0 0 3px #ebe7f440;
 }
 .composer form:focus-within {
-  box-shadow: 0 0 0 2px #aa99cb;
+  box-shadow: 0 0 0 2px #377bd2;
 }
 textarea {
   background: none;
@@ -1023,7 +1023,7 @@ tr:hover td {
     padding: 6px 1px;
     min-height: 51px;
     width: 16%;
-    font-size: 10.5px;
+    font-size: 11px;
     gap: 3px;
   }
   nav button svg {
@@ -1031,7 +1031,7 @@ tr:hover td {
     height: 18px;
   }
   .canvas {
-    padding: 15px 16px 40px;
+    padding: 15px 16px 68px;
   }
   .topActions {
     gap: 0;
@@ -1080,7 +1080,7 @@ tr:hover td {
     gap: 5px;
   }
   .trend text {
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .bar {
     font-size: 11px;
@@ -1222,10 +1222,26 @@ dialog:not(.mobile) {
   flex: none;
   white-space: nowrap;
 }
-.plot:not(.tall) .bars:has(.bar:nth-last-child(-n + 3):first-child) {
+.plot:not(.tall) .bars {
   height: auto;
   min-height: 86px;
+  max-height: 450px;
 }
 .bars .bar {
   min-height: 35px;
 }
+/* Ledger result and evidence readability */
+.bars .bar { align-items: center; color: #263b53; font-size: 14px; }
+.bars .bar > div { height: 22px; background: #e6edf5; border-radius: 5px; overflow: hidden; }
+.bars .bar i { border-radius: 5px; }
+.bars .bar strong { color: #19385e; font-variant-numeric: tabular-nums; }
+.plot .result table { font-size: 14px; }
+.plot .result th { color: #38516c; letter-spacing: .02em; }
+.plot .result td { color: #20354e; font-variant-numeric: tabular-nums; }
+.evidence h2 { font-size: 18px; letter-spacing: -.02em; }
+.evidence > p { font-size: 16px; line-height: 1.65; max-width: 70ch; }
+.evidence small { display: block; color: #4b5d73; font-size: 13px; line-height: 1.6; }
+.evidence details { font-size: 14px; line-height: 1.6; }
+.evidence summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.evidence details code { padding: 10px 12px; border-radius: 6px; background: #eef3f8; color: #20354e; overflow-wrap: anywhere; }
+.plot:not(.tall) .result:has(table) { height: auto; max-height: 450px; }

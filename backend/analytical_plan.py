@@ -116,7 +116,7 @@ def _predicate(col, rule):
 
 def _outliers(groups, unit):
     """Tukey inner fences with inclusive sample quartiles (R7)."""
-    results, fences = [], {}
+    results, fences, tails = [], {}, {}
     skipped = 0
     for key, values in groups.items():
         if len(values) < 8:
@@ -126,7 +126,10 @@ def _outliers(groups, unit):
         q1, _, q3 = quantiles(map(Decimal, values), method="inclusive")
         spread = Decimal("1.5") * (q3 - q1)
         low, high = q1 - spread, q3 + spread
-        results.append((key, sum(x < low or x > high for x in values)))
+        below = sum(x < low for x in values)
+        above = sum(x > high for x in values)
+        results.append((key, below + above))
+        tails[key] = (below, above, min(values) if below else None, max(values) if above else None)
         fences[key] = (low, high)
     if not fences:
         raise ValueError("Outlier screening needs at least 8 nonblank measurements in a group.")
@@ -139,6 +142,12 @@ def _outliers(groups, unit):
     if len(fences) <= 5:
         for key, (low, high) in fences.items():
             notes.append(f"{key} · lower fence {_fmt(low, unit)}, upper fence {_fmt(high, unit)}.")
+            below, above, lowest, highest = tails[key]
+            notes.append(f"{key}: {below:,} below the lower fence; {above:,} above the upper fence.")
+            if below:
+                notes.append(f"{key}: lowest flagged value {_fmt(lowest, unit)}.")
+            if above:
+                notes.append(f"{key}: highest flagged value {_fmt(highest, unit)}.")
     if any(low == high for low, high in fences.values()):
         notes.append("Where the IQR is zero, every value different from the common quartile is flagged.")
     return results, notes, skipped
@@ -291,6 +300,12 @@ def execute(fields, plan, size):
         incomplete = end.day < monthrange(end.year, end.month)[1] or (grain == "year" and end.month < 12)
         if incomplete:
             coverage = dict(grain=grain, last=last_date)
+            # A short final period can look like a decline in a total.
+            # Keep its observed value in the chart, outside the ranking.
+            prior = [(k, v) for k, v in visible if k != last_date[:width] and v is not None]
+            if prior:
+                answer = (_summarize(prior, title, unit, group)
+                          + f" This comparison excludes {last_date[:width]}, a partial {grain}.")
             notes.insert(0, f"Partial {grain} · {last_date[:width]} ends on {last_date}. "
                          "Use caution when comparing it with full periods.")
     return dict(title=title, answer=answer, calculation=calc,
